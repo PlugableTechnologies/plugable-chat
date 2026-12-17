@@ -1,6 +1,6 @@
 // Drive the packaged app through its own turn recorder, using a separate chat store for every run.
 import { spawn } from 'node:child_process';
-import { cpSync, mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir, platform, arch, release } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 
 const catalog = JSON.parse(readFileSync(new URL('./journeys.json', import.meta.url), 'utf8'));
+const turnLimitMs = 180000;
 const continuity = [
     ['Remember that my project is called Juniper. Reply with the name only.', 'Juniper'],
     ['What is the project called? Give just the name.', 'Juniper'],
@@ -78,17 +79,20 @@ export function evaluate(suite, records) {
         const valid = entry?.outcome === 'ok' && entry.question === question && entry.prompt_index === index &&
             !!entry.chat_id && !!entry.model && verified && !!reply;
         const correct = valid && (suite === 'Chicago' ? includesExpected(reply,expected) : reply === expected.toLowerCase());
-        return { id: suite + '-' + (index + 1), expected, actual: reply, valid, correct };
+        // A reply can arrive after the deadline but before the next watchdog poll.
+        const durationMs = entry?.duration_ms;
+        const onTime = Number.isSafeInteger(durationMs) && durationMs >= 0 && durationMs <= turnLimitMs;
+        return { id: suite + '-' + (index + 1), expected, actual: reply, valid, correct, durationMs, onTime };
     });
     const distinct = new Set(records.map(r => r.chat_id)).size;
     const pass = records.length === cases.length && distinct === (suite === 'continuity' ? 1 : cases.length)
-        && matches.every(m => m.valid)
+        && matches.every(m => m.valid && m.onTime)
         && matches.filter(m => m.correct).length >= Math.ceil(cases.length * (suite === 'quality' ? 0.95 : 1));
     return { pass, matches };
 }
 
 // Only a completed record resets the timer. A stalled native decode may still write logs.
-export function drive(bin, args, env, replies, {startupMs=360000, turnMs=180000, pollMs=1000} = {}) {
+export function drive(bin, args, env, replies, {startupMs=360000, turnMs=turnLimitMs, pollMs=1000} = {}) {
     return new Promise(resolve => {
         const child = spawn(bin,args,{env,stdio:'ignore'});
         let deadline = performance.now() + startupMs;
@@ -118,6 +122,25 @@ export function drive(bin, args, env, replies, {startupMs=360000, turnMs=180000,
             resolve({status,signal,error});
         });
     });
+}
+
+// Only examine the isolated profile, never copy the matched data into diagnostics.
+export function containsRequest(log, suite) {
+    return log.includes('OpenAICreateRequest') ||
+        journeys[suite].some(([prompt]) => log.includes(prompt) || log.includes(JSON.stringify(prompt).slice(1,-1)));
+}
+
+export function checkProfileLogs(work, suite) {
+    const dir = join(work, 'profile', 'config', 'logs');
+    if (!existsSync(dir)) throw Error('No profile logs found for privacy verification');
+    const logs = readdirSync(dir, {recursive:true, withFileTypes:true})
+        .filter(file => file.isFile() && file.name.endsWith('.log'));
+    if (!logs.length) throw Error('No diagnostic logs available for privacy verification');
+    for (const file of logs) {
+        if (containsRequest(readFileSync(join(file.parentPath,file.name),'utf8'),suite))
+            throw Error('Chat request in diagnostic logs');
+    }
+    return logs.length;
 }
 
 export function launchArgs(work, suite, model) {
@@ -162,13 +185,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
             catch { result.error ??= new Error('Invalid turn record'); break; }
         }
     }
+    let checkedLogs = 0;
+    try { checkedLogs = checkProfileLogs(work,suite); }
+    catch (error) { result.error ??= error; }
     const {pass,matches} = evaluate(suite,records);
     const scenario = Object.keys(catalog.scenarios).find(key => catalog.scenarios[key].fixture === suite);
     if (!scenario) throw Error('Missing desktop scenario ' + suite);
-    const report = {suite, scenario, seededEmbeddingCache:suite === 'Chicago' && !!cache, catalogVersion:catalog.version, driver:'native-cli', executableSha256:hash.digest('hex'), platform:platform(), arch:arch(), os:release(),
+    const report = {suite, scenario, checkedLogs, seededEmbeddingCache:suite === 'Chicago' && !!cache, catalogVersion:catalog.version, driver:'native-cli', executableSha256:hash.digest('hex'), platform:platform(), arch:arch(), os:release(),
         models:[...new Set(records.map(r => r.model))], status:result.status, signal:result.signal, error:result.error?.message,
         pass:pass && !result.error && result.status === 0, matches};
     writeFileSync(join(work,'report.json'), JSON.stringify(report,null,2));
-    console.log(JSON.stringify({...report, matches:matches.filter(m => !m.correct).slice(0,3)}));
+    console.log(JSON.stringify({...report, matches:matches.filter(m => !m.correct || !m.onTime).slice(0,3)}));
     if (!report.pass) process.exitCode = 1;
 }

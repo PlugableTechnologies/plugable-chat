@@ -89,12 +89,10 @@ fn get_or_create_manager(
     if let Some(dir) = library_dir {
         config = config.library_path(dir.to_string_lossy().to_string());
     }
-    // The engine's own log is the only record of why it skipped a provider; left at the SDK
-    // default it went somewhere support never sees. It is attached to "Copy details for support".
+    // Core logs complete chat requests at Info, including temporary chats and tool context.
+    config = config.log_level(foundry_local_sdk::LogLevel::Warn);
     if !cfg!(test) {
-        config = config
-            .logs_dir(crate::app_log::engine_log_dir().to_string_lossy().to_string())
-            .log_level(foundry_local_sdk::LogLevel::Info);
+        config = config.logs_dir(crate::app_log::engine_log_dir().to_string_lossy().to_string());
     }
     // SDK v2 bootstraps the Windows App SDK for unpackaged apps by default; 1.2.x does not, and
     // without it the Windows ML provider catalog can come back empty. Opt-in until a real eGPU

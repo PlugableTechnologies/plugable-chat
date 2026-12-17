@@ -1,10 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { journeys, evaluate, drive, launchArgs } from './desktop-journeys.mjs';
+import { journeys, evaluate, drive, launchArgs, containsRequest } from './desktop-journeys.mjs';
+
+test('native log checks reject prompts and structured chat requests without echoing them', () => {
+    assert.equal(containsRequest('[gpu] provider registered','continuity'),false);
+    assert.equal(containsRequest('Core: ' + journeys.continuity[2][0],'continuity'),true);
+    assert.equal(containsRequest('Data:{"OpenAICreateRequest":{}}','Chicago'),true);
+});
 
 const fixture = suite => journeys[suite].map(([question,reply],prompt_index) => ({
-    question, reply, prompt_index, model:'fixture', outcome:'ok', chat_id:suite === 'continuity' ? 'same' : String(prompt_index), tool_calls:[]
+    question, reply, prompt_index, model:'fixture', duration_ms:100, outcome:'ok', chat_id:suite === 'continuity' ? 'same' : String(prompt_index), tool_calls:[]
 }));
+test('a late answer between watchdog polls remains correct but fails the journey', () => {
+    const rows = fixture('smoke');
+    rows[0].duration_ms = 180000;
+    assert.equal(evaluate('smoke',rows).pass,true);
+    for (const duration of [180001, undefined, -1]) {
+        rows[0].duration_ms = duration;
+        const {pass,matches} = evaluate('smoke',rows);
+        assert.equal(matches[0].correct,true);
+        assert.equal(pass,false);
+    }
+});
+
 test('quality requires complete records, correct answers and no unexpected tools', () => {
     const rows = fixture('quality');
     assert.equal(rows.length,50);
