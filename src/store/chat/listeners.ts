@@ -376,7 +376,7 @@ export const createListenerSlice: StateCreator<
                 if (!tokenLogRecorded || tokenLogChatId !== targetChatId) {
                     const msgCount = snapshot.chatMessages.length;
                     const lastRole = snapshot.chatMessages[msgCount - 1]?.role || 'none';
-                    const diagMsg = `[FRONTEND] 🔔 First chat-token received | chatId=${targetChatId?.slice(0,8)} | streaming=${snapshot.assistantStreamingActive} | msgCount=${msgCount} | lastRole=${lastRole} | token="${event.payload.substring(0, 30)}..."`;
+                    const diagMsg = `[FRONTEND] 🔔 First chat-token received | chatId=${targetChatId?.slice(0,8)} | streaming=${snapshot.assistantStreamingActive} | msgCount=${msgCount} | lastRole=${lastRole}`;
                     console.log(diagMsg);
                     logToBackend(diagMsg);
                     tokenLogRecorded = true;

@@ -976,6 +976,10 @@ async fn mcp_http_post(
     if headers.contains_key(header::ORIGIN) {
         return (StatusCode::FORBIDDEN, Json(json!({"error": "origin not allowed"}))).into_response();
     }
+    if query.contains_key("require_token") &&
+        headers.get(header::AUTHORIZATION).and_then(|h| h.to_str().ok()) != Some("Bearer fixture-only") {
+        return (StatusCode::UNAUTHORIZED, "private-fixture-error").into_response();
+    }
     if let Some(status) = query.get("status").and_then(|s| s.parse::<u16>().ok()).and_then(|s| StatusCode::from_u16(s).ok()) {
         return (status, "forced status").into_response();
     }

@@ -15,6 +15,10 @@ export function Sources() {
     const [name, rename] = useState('');
     const [address, changeAddress] = useState('');
     const [args, changeArgs] = useState('[]');
+    const [issuer, setIssuer] = useState('');
+    const [clientId, setClientId] = useState('');
+    const [signInId, setSignInId] = useState('');
+    const [token, setToken] = useState('');
     const [review, preview] = useState<McpServerConfig>();
     const [tools, discover] = useState<McpTool[]>();
     const [error, fail] = useState('');
@@ -76,7 +80,28 @@ export function Sources() {
         } catch (e) { fail(String(e)); }
         finally { wait(false); }
     }
+    async function browserSignIn(config: McpServerConfig) {
+        wait(true);
+        fail('');
+        discover(undefined);
+        try {
+            if (!issuer) {
+                setIssuer(await invoke<string>('discover_mcp_sign_in', { config }));
+                return;
+            }
+            const result = await invoke<{id: string; tools: McpTool[]}>('sign_in_mcp', {
+                config, issuer, clientId: clientId.trim()
+            });
+            setSignInId(result.id);
+            discover(result.tools);
+        } catch (e) { fail(String(e)); }
+        finally { wait(false); }
+    }
     function reset() {
+        setIssuer('');
+        setClientId('');
+        setSignInId('');
+        setToken('');
         preview(undefined);
         discover(undefined);
         fail('');
@@ -101,7 +126,10 @@ export function Sources() {
         fail('');
         try {
             if (!tools) {
-                const found = await invoke<McpTool[]>('test_mcp_server_config', { config });
+                if (config.credential_id && !token) throw new Error('Enter a replacement access token.');
+                const found = token
+                    ? await invoke<McpTool[]>('test_mcp_access_token', { config, token })
+                    : await invoke<McpTool[]>('test_mcp_server_config', { config });
                 if (!found.length) throw new Error('No tools found. Check the server configuration and test again.');
                 discover(found);
                 return;
@@ -112,14 +140,23 @@ export function Sources() {
                 if (!state.settings?.mcp_servers.some(s => s.id === config.id))
                     throw new Error(state.error || 'Could not save the connection.');
             }
-            await updateMcpServer({ ...config, enabled: true });
+            if (token || signInId) {
+                await invoke('save_mcp_access_token', { config, ...(signInId ? { signInId } : { token }) });
+                setToken('');
+                const state = useSettingsStore.getState();
+                await state.fetchSettings(true);
+                state.bumpPromptRefresh();
+            } else {
+                await updateMcpServer({ ...config, enabled: true });
+            }
             remember(config.name);
             reset();
             rename('');
             changeAddress('');
             changeArgs('[]');
         } catch (e) {
-            fail(String(e) + ' Check the address or program, then retry.');
+            setSignInId('');
+            fail(token || issuer || config.credential_id ? String(e) : String(e) + ' Check the address or program, then retry.');
             discover(undefined);
         } finally { wait(false); }
     }
@@ -164,9 +201,13 @@ export function Sources() {
                     {s.enabled && status?.lastRefresh && <span className="text-xs">Last discovery {new Date(status.lastRefresh).toLocaleTimeString()}</span>}
                     {s.enabled && <button className={button} disabled={status?.refreshing}
                         onClick={() => useSettingsStore.getState().testConnection(s.id)}>Reconnect</button>}
+                    {s.transport.type === 'http' && /^https:\/\//i.test(s.transport.url) &&
+                        <button className={button} disabled={!!review || busy} onClick={() => {
+                            reset(); preview(s);
+                        }}>{s.credential_id ? 'Sign in again or replace token' : 'Sign in or add access token'}</button>}
                     <button className={button} onClick={() => setActiveTab('tools')}>Manage</button>
                 </div>
-                {s.enabled && status?.error && <p className="text-red-700">Check the server, then reconnect. No previous calls will be sent again.</p>}
+                {s.enabled && status?.error && <p className="text-red-700">{/HTTP (401|403)|Access token unavailable|Sign in again/i.test(status.error) ? 'Sign in again or replace the access token.' : 'Check the server, then reconnect.'} No previous calls will be sent again.</p>}
                 {s.enabled && !!status?.tools?.length && <details>
                     <summary>{status.tools.length} {status.tools.length === 1 ? 'tool' : 'tools'}</summary>
                     {status.tools.map(t => <p key={t.name}><strong>{t.name}</strong> {t.description}</p>)}
@@ -191,8 +232,31 @@ export function Sources() {
             <strong>{review.name}</strong>
             <p>{review.transport.type === 'http' ? 'Testing contacts ' + review.transport.url :
                 'Testing runs this program on your computer. Continue only if you trust it. ' + JSON.stringify([review.command, ...review.args])}</p>
+            {review.transport.type === 'http' && /^https:\/\//i.test(review.transport.url) &&
+                <div className="space-y-2">
+                {!token && !signInId && <>
+                    {issuer && <>
+                        <p>Continue only if you recognize this sign-in provider. <strong>{issuer}</strong></p>
+                        <label className="block">Desktop client ID
+                            <input className={field} disabled={busy} value={clientId} onChange={e => setClientId(e.target.value)} />
+                        </label>
+                        <p>Use the public desktop client ID registered with this provider. Never enter a client secret.</p>
+                    </>}
+                    <button className={button} disabled={busy || (!!issuer && !clientId.trim())} onClick={() => browserSignIn(review)}>
+                        {issuer ? 'Sign in with browser' : 'Find browser sign-in'}
+                    </button>
+                </>}
+                {signInId ? <p role="status">Signed in. Review these tools before saving within five minutes.</p> :
+                <label className="block">Access token {review.credential_id ? '(replacement)' : '(optional)'}
+                    <input className={field} type="password" autoComplete="off" spellCheck={false}
+                        disabled={busy} value={token} onChange={e => {setToken(e.target.value); discover(undefined); fail('');}} />
+                    <span className="text-xs">For servers using bearer tokens. Testing sends it to the address above.
+                        Save and connect stores it in macOS Keychain or Windows Credential Manager.</span>
+                </label>}
+                </div>}
             {tools?.map(t => <p key={t.name}><strong>{t.name}</strong> {t.description}</p>)}
             <p>Tools require approval. Do not include secrets in arguments.</p>
+            {signInId && <p>Saving stores the access token in macOS Keychain or Windows Credential Manager. Sign in again when it expires.</p>}
             <button disabled={busy} className={button} onClick={reset}>Edit</button>
             <button disabled={busy} className={button} onClick={() => connect(review)}>
                 {busy ? 'Working…' : tools ? 'Save and connect' : 'Test connection'}

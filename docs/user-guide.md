@@ -4,7 +4,7 @@ This guide covers installing the app and asking questions about the built-in dem
 buttons. Steps are marked **Tested** when they were checked on a real Windows machine with an NVIDIA A10G graphics card, and
 **Not yet tested** when the steps come from the app's design and have not been checked on a real machine.
 
-Plugable Chat runs the AI model on your own computer. Your questions and your data are not sent to an online AI service.
+Plugable Chat runs the AI model on your own computer. A connected service can receive questions, file contents or other data included in a tool request. Check the destination before sending or approving a request.
 (An internet connection is needed the first time to download the model and graphics components.)
 
 ## 1. Install on Windows
@@ -61,7 +61,11 @@ correctly. **Phi-4-mini** is a lighter alternative that answered six of the seve
 - Choose **Analyze a file** to browse your computer. Use **+** to attach more documents or a folder.
 - Choose **Sources → Open SQLite file** for a local database. Check the database name and available tables. **Test and connect database** makes the whole file available for queries. If the database component is missing, the app offers to install it first.
 - Choose **Sources → Connect a database** to configure other databases. Use a read-only database account. The app limits the SQL it accepts, and your database controls what it can actually read.
-- Choose **Sources → Server URL** for a remote MCP server. Enter its name and HTTPS address. The guided form supports servers that do not need interactive sign-in.
+- Choose **Sources → Server URL** for a remote MCP server. Enter its name and HTTPS address. Choose **Review connection** and confirm that the address belongs to the service you want.
+  - For a public server, select **Test connection**.
+  - For a server that issues bearer tokens, paste your token in **Access token** and select **Test connection**. Leave out the word Bearer.
+  - For a compatible browser login, select **Find browser sign-in**. Check the provider address, enter the public desktop client ID provided by your administrator and choose **Sign in with browser**. Never enter a client secret. Return to the app and review the tools within five minutes.
+  - Choose **Save and connect** only if you recognize the tools. The app stores the token in macOS Keychain or Windows Credential Manager. For expired tokens, choose **Sign in again or replace token**. Linux preview does not support storing tokens. Browser sign-in and Windows credential storage still need installed-app verification.
 - Choose **Local program** to run a trusted MCP program or **Import JSON** to review a single server definition. Leave passwords and tokens out of the form. **Review connection** previews a command. **Test connection** runs it on your computer, which can install software or change files even before you save.
 - Review the available tools. Choose **Save and connect**. Use **Manage tools** to change or disable a connection.
 

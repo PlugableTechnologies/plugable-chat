@@ -217,6 +217,11 @@ pub async fn get_all_mcp_tool_descriptions(
     Ok(rx.await.map_err(|_| "MCP Host actor died".to_string())?)
 }
 
+#[tauri::command]
+pub async fn test_mcp_access_token(config: McpServerConfig, token: String) -> Result<Vec<McpTool>, String> {
+    crate::actors::mcp_host_actor::McpToolRouterActor::test_token(config, &token).await
+}
+
 /// Test an MCP server config and return its tools without storing the connection
 #[tauri::command]
 pub async fn test_mcp_server_config(

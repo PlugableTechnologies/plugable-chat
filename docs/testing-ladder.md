@@ -79,6 +79,12 @@ CI is the compile gate for Windows and Linux. Do not push to `main` while a CI r
 flight (a newer push can cancel or replace it). Signing runs only in the `release-signing` environment and
 needs a reviewer other than the person who started the run; the signing smoke test proves it before any tag.
 
+## Authenticated MCP checks
+
+The desktop sign-in implementation supports a pre-registered public client with an ephemeral IPv4 loopback redirect ending in \`/callback\`. It checks exact protected-resource metadata, requires same-origin authorization and token endpoints on the reviewed issuer, and uses S256 PKCE and the resource parameter. Providers requiring dynamic registration, custom scopes, cross-origin endpoints or automatic refresh need further work. Run \`cargo test --locked -p plugable-chat --lib native_credential_round_trip -- --ignored\` only on a test desktop. This creates and removes a unique test entry.
+
+The existing \`--mcp-server @file\` accepts a saved configuration with its opaque \`credential_id\`. The source ID, URL and OS account must match. Never put a token in JSON, an argument, a screenshot or a trace. Use Sources to authorize before launching the CLI. Test a real provider in a controlled account before claiming the full MCP-04 journey. Mock identity responses and the local Rust fixture cover separate parts of this journey.
+
 ## Escapes so far (each became a lower-rung check)
 
 | Escape | Found at | Now caught at |

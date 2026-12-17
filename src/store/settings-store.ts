@@ -21,6 +21,7 @@ export interface McpServerConfig {
     python_name?: string;  // Derived from server name for Python imports
     /** Seconds to wait for one request (initialize, tools/list, tools/call). Unset: 30. Tools that run for minutes need more. */
     request_timeout_secs?: number;
+    credential_id?: string;
 }
 
 // Shared tool-calling format names (must match Rust)
@@ -135,7 +136,7 @@ interface SettingsState {
     setActiveTab: (tab: 'models' | 'system-prompt' | 'interfaces' | 'builtins' | 'tools' | 'databases' | 'schemas' | 'files' | 'network' | 'advanced' | 'sources') => void;
 
     // Settings CRUD
-    fetchSettings: () => Promise<void>;
+    fetchSettings: (background?: boolean) => Promise<void>;
     updateSystemPrompt: (prompt: string) => Promise<void>;
     updateToolCallFormats: (config: ToolCallFormatConfig) => Promise<void>;
     updateChatFormat: (modelId: string, format: ChatFormatName) => Promise<void>;
@@ -171,7 +172,7 @@ interface SettingsState {
 }
 
 // Default system prompt - exported so UI can offer reset
-export const DEFAULT_SYSTEM_PROMPT = "You are a helpful AI assistant. Be direct and concise in your responses. When you don't know something, say so rather than guessing.";
+export const DEFAULT_SYSTEM_PROMPT = "You are a helpful AI assistant. Be direct and concise in your responses. When you don't know something, say so rather than guessing. For simple calculations and factual questions, compute directly. Check the result once, then finish. Avoid repeating the question or exploring alternative interpretations. Follow the requested output format exactly.";
 
 export const DEFAULT_TOOL_CALL_FORMATS: ToolCallFormatConfig = {
     enabled: ['native', 'hermes', 'code_mode'],
@@ -265,8 +266,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         set({ activeTab: tab });
     },
 
-    fetchSettings: async () => {
-        set({ isLoading: true, error: null });
+    fetchSettings: async (background = false) => {
+        // Refreshing a saved connection must keep the active form and its status mounted.
+        set({ isLoading: !background, error: null });
         try {
             const [settings, allowedImportsRaw] = await Promise.all([
                 invoke<AppSettings>('get_settings'),
@@ -781,8 +783,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
             const tools = await invoke<McpTool[]>('refresh_mcp_server', { serverId });
             update({ connected: true, tools, lastRefresh: Date.now(), error: undefined });
             return true;
-        } catch {
-            update({ connected: false, error: 'Could not reconnect. Check the address or program, then retry.' });
+        } catch (error) {
+            const denied = /HTTP (401|403)|Access token unavailable/i.test(String(error));
+            update({ connected: false, error: denied ? 'Sign in again or replace the access token.' :
+                'Could not reconnect. Check the address or program, then retry.' });
             return false;
         } finally {
             update({ refreshing: false });

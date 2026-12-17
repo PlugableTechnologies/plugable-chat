@@ -175,6 +175,7 @@ export function SettingsModal() {
                             </button>
                         )}
                         <button
+                            aria-label="Close settings"
                             onClick={closeSettings}
                             className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500"
                         >

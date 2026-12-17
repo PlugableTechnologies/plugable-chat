@@ -213,3 +213,63 @@ test('FILE-01 inspect retrieved passages and catch mismatched scalar answers', a
     await page.getByText('books.md · passage 3').click();
     await expect(page.getByText('Juniper owns 17 books.')).toBeVisible();
 });
+
+test('MCP-04 token discovery rejects invalid credentials and saves only after review', async ({page}) => {
+    await openApp(page);
+    await button(page, 'Connect data').click();
+    await page.getByLabel('Connection name').fill('Remote books');
+    await page.getByLabel('MCP server URL').fill('https://example.org/mcp');
+    await button(page, 'Review connection').click();
+    const input = page.getByLabel(/^Access token/);
+    await expect(input).toHaveAttribute('type', 'password');
+    await input.fill('wrong');
+    await button(page, 'Test connection').click();
+    await expect(page.getByRole('alert')).toContainText('Access denied');
+    await expect(input).toHaveValue('wrong');
+    expect(await callsTo(page, 'add_mcp_server')).toHaveLength(0);
+    await input.fill('fixture-only');
+    await button(page, 'Test connection').click();
+    await expect(page.getByText(/Look up a book/)).toBeVisible();
+    expect(await callsTo(page, 'save_mcp_access_token')).toHaveLength(0);
+    await input.fill('different');
+    await expect(button(page, 'Save and connect')).toHaveCount(0);
+    await input.fill('fixture-only');
+    await button(page, 'Test connection').click();
+    await button(page, 'Save and connect').click();
+    await expect(page.getByText(/Remote books connected/)).toBeVisible();
+    await expect(button(page, 'Sign in again or replace token')).toBeVisible();
+    expect(JSON.stringify(await callsTo(page, 'add_mcp_server'))).not.toContain('fixture-only');
+    expect(await callsTo(page, 'save_mcp_access_token')).toHaveLength(1);
+    expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('fixture-only');
+});
+
+test('MCP-04 browser sign-in requires review of the provider and the discovered tools', async ({page}) => {
+    await openApp(page, {directToolBehavior:{ lookup:{ reply:'Juniper owns the books.' } }, responses:{
+        discover_mcp_sign_in: 'https://id.example.org/',
+        sign_in_mcp: {id:'one-time-reference', tools:[{name:'lookup',description:'Search books'}]}
+    }});
+    await button(page, 'Connect data').click();
+    await page.getByLabel('Connection name').fill('Library');
+    await page.getByLabel('MCP server URL').fill('https://example.org/mcp');
+    await button(page, 'Review connection').click();
+    await button(page, 'Find browser sign-in').click();
+    await expect(page.getByText('https://id.example.org/')).toBeVisible();
+    await expect(button(page, 'Sign in with browser')).toBeDisabled();
+    expect(await callsTo(page,'sign_in_mcp')).toHaveLength(0);
+    await page.getByLabel('Desktop client ID').fill('public-client');
+    await button(page,'Sign in with browser').click();
+    await expect(page.getByText(/Search books/)).toBeVisible();
+    expect(await callsTo(page,'save_mcp_access_token')).toHaveLength(0);
+    await button(page,'Save and connect').click();
+    await expect(page.getByText('Library connected.', {exact:false})).toBeVisible();
+    const save = (await callsTo(page,'save_mcp_access_token'))[0].args;
+    expect(save).toMatchObject({ signInId:'one-time-reference' });
+    expect(save).not.toHaveProperty('token');
+    await button(page, 'Close settings').click();
+    await page.getByTestId('direct-tool-select').selectOption({label:'Library - lookup'});
+    await page.getByTestId('chat-input-textarea').fill('Who owns the books?');
+    await page.getByTestId('chat-send-button').click();
+    await expect(page.getByText('Juniper owns the books.')).toBeVisible();
+    expect(await callsTo(page, 'call_mcp_tool_directly')).toHaveLength(1);
+    expect(await callsTo(page, 'chat')).toHaveLength(0);
+});

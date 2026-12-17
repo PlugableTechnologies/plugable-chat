@@ -341,6 +341,7 @@ impl DatabaseToolboxActor {
             python_name: None,
             is_database_source: true,
             request_timeout_secs: None,
+            credential_id: None,
         }
     }
 

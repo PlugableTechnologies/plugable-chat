@@ -138,6 +138,44 @@ pub fn turn_off_if_start_failed(
     Some(error)
 }
 
+// Rotate by writing a new entry. Keep the old credential until both connection and persistence succeed.
+#[tauri::command]
+pub async fn save_mcp_access_token(
+    mut config: McpServerConfig,
+    token: Option<String>,
+    sign_in_id: Option<String>,
+    settings_state: State<'_, SettingsState>,
+    settings_sm_state: State<'_, SettingsStateMachineState>,
+    launch_config: State<'_, LaunchConfigState>,
+    handles: State<'_, ActorHandles>,
+) -> Result<(), String> {
+    crate::mcp_credentials::endpoint(&config)?;
+    let token = match (token, sign_in_id) {
+        (Some(token), None) => token,
+        (None, Some(id)) => crate::mcp_oauth::take(&config, &id)?,
+        _ => return Err("Choose one sign-in method.".into()),
+    };
+    let original = settings_state.settings.read().await.mcp_servers.iter()
+        .find(|server| server.id == config.id).cloned().ok_or("Reopen Sources to refresh this connection.")?;
+    if original.transport != config.transport || original.credential_id != config.credential_id {
+        return Err("The server changed. Review the address and test again.".into());
+    }
+    config = original.clone();
+    config.enabled = true;
+    config.auto_approve_tools = false;
+    config.credential_id = Some(uuid::Uuid::new_v4().to_string());
+    let candidate = config.clone();
+    tokio::task::spawn_blocking(move || crate::mcp_credentials::save(&candidate, &token))
+        .await.map_err(|_| "Could not access the system credential store.")??;
+    let result = update_mcp_server(config.clone(), settings_state, settings_sm_state, launch_config, handles).await;
+    if result.is_err() {
+        crate::mcp_credentials::forget(&config);
+        return Err("Could not reconnect. Check the token and server address. The previous settings were kept.".into());
+    }
+    crate::mcp_credentials::forget(&original);
+    Ok(())
+}
+
 /// Update an existing MCP server configuration
 #[tauri::command]
 pub async fn update_mcp_server(
@@ -198,6 +236,7 @@ pub async fn remove_mcp_server(
 ) -> Result<(), String> {
     let mut guard = settings_state.settings.write().await;
 
+    let removed = guard.mcp_servers.iter().find(|s| s.id == server_id).cloned();
     let initial_len = guard.mcp_servers.len();
     guard.mcp_servers.retain(|s| s.id != server_id);
     let prefix = format!("{}::", server_id);
@@ -207,6 +246,7 @@ pub async fn remove_mcp_server(
 
     if guard.mcp_servers.len() < initial_len {
         settings::save_settings(&guard).await?;
+        if let Some(server) = removed { crate::mcp_credentials::forget(&server); }
 
         // Refresh the SettingsStateMachine (Tier 1)
         let mut sm_guard = settings_sm_state.machine.write().await;

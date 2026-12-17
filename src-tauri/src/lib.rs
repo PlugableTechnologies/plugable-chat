@@ -30,6 +30,8 @@ pub mod gpu_diagnostics;
 pub mod keyword_search;
 pub mod network_settings;
 pub mod preflight;
+mod mcp_credentials;
+mod mcp_oauth;
 pub mod mcp_direct_tools;
 pub mod message_builders;
 pub mod mid_turn_state;
@@ -2392,6 +2394,10 @@ pub fn run() {
             get_mcp_server_status,
             get_all_mcp_tool_descriptions,
             test_mcp_server_config,
+            mcp_oauth::discover_mcp_sign_in,
+            mcp_oauth::sign_in_mcp,
+            test_mcp_access_token,
+            save_mcp_access_token,
             get_system_prompt_preview,
             detect_tool_calls,
             execute_tool_call,

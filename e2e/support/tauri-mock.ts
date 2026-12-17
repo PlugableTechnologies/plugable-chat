@@ -212,6 +212,18 @@ function installMock(opts: MockOptions) {
             return chatId;
         },
         list_mcp_tools: () => [],
+        test_mcp_access_token: ({ token }) => token === 'fixture-only'
+            ? [{name:'lookup', description:'Look up a book'}] : reject('Access denied. Check the token.'),
+        save_mcp_access_token: ({ config }) => {
+            connectedServers = [...connectedServers.filter(s => s.server_id !== config.id), {
+                server_id:config.id, server_name:config.name,
+                tools:[{name:'lookup', inputSchema:{type:'object',properties:{query:{type:'string'}}}}]
+            }];
+            window.__mockEmit('mcp-tools-changed', null);
+            settings.mcp_servers = settings.mcp_servers.map(s => s.id === config.id
+                ? {...s, enabled:true, credential_id:'fixture-reference'} : s);
+            return null;
+        },
         test_mcp_server_config: ({ config }) => {
             const failure = opts.mcpStartFailures?.[config.id];
             return failure ? reject(failure) : [];
@@ -250,7 +262,9 @@ function installMock(opts: MockOptions) {
 
     const internals = {
         invoke: async (cmd: string, args: unknown) => {
-            calls.push({ cmd, args: clone(args ?? null) });
+            const recorded = clone(args ?? null);
+            if (recorded && typeof recorded === 'object' && 'token' in recorded) recorded.token = '[redacted]';
+            calls.push({ cmd, args: recorded });
             const scripted = opts.responses?.[cmd];
             if (scripted && typeof scripted === 'object' && '__error' in scripted) return reject(String((scripted as { __error: unknown }).__error));
             if (scripted !== undefined) return clone(scripted);

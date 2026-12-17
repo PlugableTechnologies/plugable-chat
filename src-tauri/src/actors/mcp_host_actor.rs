@@ -226,8 +226,29 @@ struct HttpLink {
 /// The protocol version a Streamable HTTP client asks for. The stdio path keeps the older one it was built against.
 const HTTP_PROTOCOL_VERSION: &str = "2025-03-26";
 
+// Servers can reflect credentials in error bodies. Never forward those to logs or the UI.
+fn http_failure(status: reqwest::StatusCode, url: &str) -> String {
+    match status.as_u16() {
+        401 => "HTTP 401. Sign in again or enter a valid access token in Sources.".into(),
+        403 => "HTTP 403. Check that this account can use the server.".into(),
+        code => format!("HTTP {code} from {url}"),
+    }
+}
+
 impl HttpLink {
     fn new(url: &str) -> Result<Self, String> {
+        Self::client_for(url, None)
+    }
+
+    async fn from_config(config: &McpServerConfig, url: &str) -> Result<Self, String> {
+        if config.credential_id.is_none() { return Self::new(url); }
+        let saved = config.clone();
+        let token = tokio::task::spawn_blocking(move || crate::mcp_credentials::read(&saved))
+            .await.map_err(|_| "Could not read the system credential store.")??;
+        Self::client_for(url, token.as_deref())
+    }
+
+    fn client_for(url: &str, token: Option<&str>) -> Result<Self, String> {
         let url = url.trim();
         if url.is_empty() {
             return Err("No URL set for this HTTP server".to_string());
@@ -238,7 +259,13 @@ impl HttpLink {
         }
         // No Origin header is ever sent (a desktop app is not a web page), and there is no overall
         // reqwest timeout: the per-server request timeout wraps each call, because a tool may run for minutes.
-        let client = reqwest::Client::builder()
+        let mut builder = reqwest::Client::builder();
+        if let Some(token) = token {
+            let mut headers = reqwest::header::HeaderMap::new();
+            headers.insert(reqwest::header::AUTHORIZATION, crate::mcp_credentials::header(token)?);
+            builder = builder.default_headers(headers).redirect(reqwest::redirect::Policy::none());
+        }
+        let client = builder
             .connect_timeout(Duration::from_secs(10))
             .user_agent("plugable-chat")
             .build()
@@ -273,6 +300,9 @@ impl HttpLink {
             self.session_id = Some(session.to_string());
         }
         let status = response.status();
+        if !status.is_success() {
+            return Err(http_failure(status, &self.url));
+        }
         let content_type = response
             .headers()
             .get("content-type")
@@ -284,10 +314,6 @@ impl HttpLink {
             .await
             .map_err(|e| format!("Failed to read the reply from {}: {}", self.url, e))?;
 
-        if !status.is_success() {
-            let detail: String = text.trim().chars().take(300).collect();
-            return Err(format!("HTTP {} from {}{}", status.as_u16(), self.url, if detail.is_empty() { String::new() } else { format!(": {}", detail) }));
-        }
         parse_http_reply(&content_type, &text, expected_id)
     }
 
@@ -301,7 +327,7 @@ impl HttpLink {
         if response.status().is_success() {
             Ok(())
         } else {
-            Err(format!("HTTP {} from {}", response.status().as_u16(), self.url))
+            Err(http_failure(response.status(), &self.url))
         }
     }
 
@@ -707,7 +733,7 @@ impl McpToolRouterActor {
 
         let mut connection = McpServerConnection {
             config: config.clone(),
-            link: Link::Http(HttpLink::new(&url)?),
+            link: Link::Http(HttpLink::from_config(&config, &url).await?),
             tools: Vec::new(),
             request_id: 0,
             server_info_name: None,
@@ -1126,9 +1152,26 @@ impl McpToolRouterActor {
 
     /// Test a server at a URL: initialize, list its tools, then end the session. Stores nothing.
     async fn test_http_server_config(&self, config: McpServerConfig, url: &str) -> Result<Vec<McpTool>, String> {
+        let link = HttpLink::from_config(&config, url).await?;
+        Self::probe_http(config, link).await
+    }
+
+    pub(crate) async fn test_token(config: McpServerConfig, token: &str) -> Result<Vec<McpTool>, String> {
+        let url = crate::mcp_credentials::endpoint(&config)?;
+        let link = HttpLink::client_for(url.as_str(), Some(token))?;
+        Self::probe_http(config, link).await.map_err(|e| {
+            if e.contains("HTTP 401") || e.contains("HTTP 403") {
+                "Access denied. Check the token, its expiration and the server permissions.".to_owned()
+            } else {
+                "Could not discover tools. Check the HTTPS address and server availability.".to_owned()
+            }
+        })
+    }
+
+    async fn probe_http(config: McpServerConfig, link: HttpLink) -> Result<Vec<McpTool>, String> {
         let mut connection = McpServerConnection {
             config,
-            link: Link::Http(HttpLink::new(url)?),
+            link: Link::Http(link),
             tools: Vec::new(),
             request_id: 0,
             server_info_name: None,
@@ -1564,6 +1607,26 @@ for line in sys.stdin:
         let actor = McpToolRouterActor::new(rx);
         actor.connect_http_server(http_config(url, timeout_secs)).await?;
         Ok(actor)
+    }
+
+    #[tokio::test]
+    async fn bearer_authentication_covers_discovery_and_calls_without_echoing_rejection_bodies() {
+        let url = stub_url("?require_token=1").await;
+        let config = http_config(&url, None);
+        assert!(McpToolRouterActor::test_token(config.clone(), "fixture-only").await.is_err(),
+            "the public token command must reject plaintext HTTP");
+        let err = connect_http(&url, None).await.err().unwrap();
+        assert!(err.contains("401") && !err.contains("private-fixture-error"));
+        let mut connection = McpServerConnection {
+            config, link: Link::Http(HttpLink::client_for(&url, Some("fixture-only")).unwrap()),
+            tools: Vec::new(), request_id: 0, server_info_name: None,
+        };
+        let tools = connection.handshake("fixture").await.unwrap();
+        assert!(tools.iter().any(|t| t.name == "test_echo"));
+        let answer = connection.send_request("tools/call", Some(json!({
+            "name":"test_echo","arguments":{"message":"verified"}
+        }))).await.unwrap();
+        assert_eq!(answer["content"][0]["text"], "Echo: verified");
     }
 
     #[tokio::test]

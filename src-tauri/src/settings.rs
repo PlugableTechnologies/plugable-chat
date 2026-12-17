@@ -608,6 +608,9 @@ pub struct McpServerConfig {
     /// in seconds. Unset means the default (30). Raise it for servers whose tools run for minutes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_timeout_secs: Option<u64>,
+    /// Opaque reference only. The token stays in the system credential store.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential_id: Option<String>,
 }
 
 fn default_defer_tools() -> bool {
@@ -629,6 +632,7 @@ impl McpServerConfig {
             python_name: None,
             is_database_source: false,
             request_timeout_secs: None,
+            credential_id: None,
         }
     }
 
@@ -798,7 +802,7 @@ pub struct AppSettings {
 }
 
 fn default_system_prompt() -> String {
-    r#"You are a helpful AI assistant. Be direct and concise in your responses. When you don't know something, say so rather than guessing."#.to_string()
+    r#"You are a helpful AI assistant. Be direct and concise in your responses. When you don't know something, say so rather than guessing. For simple calculations and factual questions, compute directly. Check the result once, then finish. Avoid repeating the question or exploring alternative interpretations. Follow the requested output format exactly."#.to_string()
 }
 
 fn default_tool_search_max_results() -> usize {
@@ -893,6 +897,7 @@ impl AppSettings {
             python_name: None,
             is_database_source: true,
             request_timeout_secs: None,
+            credential_id: None,
         }
     }
 
@@ -956,6 +961,7 @@ pub fn default_mcp_test_server() -> McpServerConfig {
             python_name: None,
             is_database_source: false,
             request_timeout_secs: None,
+            credential_id: None,
         }
     } else {
         // Fall back to cargo run if binary not found
@@ -980,6 +986,7 @@ pub fn default_mcp_test_server() -> McpServerConfig {
             python_name: None,
             is_database_source: false,
             request_timeout_secs: None,
+            credential_id: None,
         }
     };
     enforce_python_name(&mut base);
@@ -1609,6 +1616,7 @@ mod tests {
             python_name: Some("test_server".to_string()),
             is_database_source: false,
             request_timeout_secs: None,
+            credential_id: None,
         });
 
         let json = serde_json::to_string(&settings).unwrap();
