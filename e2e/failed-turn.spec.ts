@@ -47,3 +47,26 @@ test.describe('a turn the backend stopped', () => {
         await expect(notice).toContainText('Engine repaired');
     });
 });
+
+test('a reasoning-only turn explains the failure and waits for a manual retry', async ({ page }) => {
+    await openApp(page);
+    await emit(page, 'model-state-changed', { state: 'ready', model_id: 'qwen3.5-4b' });
+    await page.getByTestId('chat-input-textarea').fill('How many books?');
+    await page.getByTestId('chat-send-button').click();
+    await expect.poll(async () => (await callsTo(page, 'chat')).length).toBe(1);
+    await emit(page, 'chat-token', 'Thinking Process: private unfinished draft');
+    await emit(page, 'chat-error', {
+        error: 'The model gave no answer. Retry your question or select another model.',
+        kind: 'empty_answer', retryable: true, offerRepair: false,
+    });
+    await emit(page, 'chat-finished', null);
+    const notice = page.locator('.chat-notice-bar');
+    await expect(notice).toContainText('The model gave no answer');
+    await expect(page.getByText(/private unfinished draft/)).toHaveCount(0);
+    expect(await callsTo(page, 'chat')).toHaveLength(1);
+    await notice.getByRole('button', { name: 'Retry' }).click();
+    await expect.poll(async () => (await callsTo(page, 'chat')).length).toBe(2);
+    const retry = (await callsTo(page, 'chat'))[1].args;
+    expect(retry).toMatchObject({ message: 'How many books?' });
+    expect(JSON.stringify(retry)).not.toContain('private unfinished draft');
+});

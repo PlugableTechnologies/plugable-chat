@@ -47,7 +47,7 @@ const TOOL_CALL_BLOCK = /<tool_call>[\s\S]*?<\/tool_call>/g;
 
 function visibleText(text: string): string {
     const answer = text.includes('</think>') ? text.slice(text.indexOf('</think>') + 8).trimStart() : text;
-    if (answer.trimStart().startsWith('<think>')) return '';
+    if (/^\s*(?:<think>|Thinking Process:)/.test(answer)) return '';
     return stripResponseWrapperEcho(stripTrailingNotice(answer));
 }
 
@@ -82,11 +82,17 @@ export function buildChatHistory(messages: HistoryMessage[]) {
     return messages
         .filter((m) => !isAppNotice(m))
         .flatMap((m) => {
-            if (m.role === 'assistant' && m.content.includes('<tool_call>')) return assistantTurnWithToolResults(m);
+            if (m.role === 'assistant') {
+                // Remove examples inside reasoning before pairing real calls with their results.
+                const withoutDrafts = m.content.replace(/(?:<think>|(?:^|\n)\s*Thinking Process:)[\s\S]*?(?:<\/think>|$)/g, '');
+                const content = visibleText(withoutDrafts === m.content ? withoutDrafts : withoutDrafts.trimStart());
+                if (!content) return [];
+                if (content.includes('<tool_call>')) return assistantTurnWithToolResults({ ...m, content });
+                return [{ role: m.role, content, system_prompt: m.systemPromptText }];
+            }
             return [{
                 role: m.role,
-                // A model that copied a tool-result wrapper into its answer would copy it again next turn.
-                content: m.role === 'assistant' ? visibleText(m.content) : m.content,
+                content: m.content,
                 system_prompt: m.systemPromptText,
             }];
         });

@@ -985,6 +985,12 @@ pub async fn run_agentic_loop(
         let parsed_tool_calls = match action {
             AgenticLoopAction::Final { response } => {
                 println!("[AgenticLoop] No tool calls detected, loop complete");
+                if response.trim().is_empty() && turn_outcome == crate::turn_record::TurnOutcome::Ok {
+                    turn_failure = Some((
+                        crate::turn_failure::TurnFailureKind::EmptyAnswer { used_tools: had_tool_calls },
+                        "the model returned no reply".to_string(),
+                    ));
+                }
                 final_response = response;
                 break;
             }
@@ -1664,7 +1670,7 @@ async fn save_finished_chat(
     crate::chat_persistence::untrack_inflight(&config.chat_id);
 }
 
-fn answer_after_reasoning(text: &str) -> &str {
+pub(crate) fn answer_after_reasoning(text: &str) -> &str {
     let leading = text.trim_start();
     if let Some((_, answer)) = leading.split_once("</think>") {
         return answer.trim_start();

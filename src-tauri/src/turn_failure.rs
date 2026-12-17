@@ -139,6 +139,7 @@ pub fn tool_needs_network(transport: &Transport) -> bool {
 pub enum TurnFailureKind {
     NetworkDropped,
     EngineError,
+    EmptyAnswer { used_tools: bool },
     /// A tool called straight from the model drop-down (no model involved) failed or timed out.
     ToolError,
 }
@@ -148,6 +149,7 @@ impl TurnFailureKind {
         match self {
             Self::NetworkDropped => "network_dropped",
             Self::EngineError => "engine_error",
+            Self::EmptyAnswer { .. } => "empty_answer",
             Self::ToolError => "tool_error",
         }
     }
@@ -159,6 +161,14 @@ impl TurnFailureKind {
                 "The network connection was lost, so this answer was stopped. Everything written so far is saved. Press Retry when the connection is back.".to_string(),
                 false,
             ),
+            Self::EmptyAnswer { used_tools } => (
+                if used_tools {
+                    "The model gave no final answer. Check the tool results before repeating any actions.".to_string()
+                } else {
+                    "The model gave no answer. Retry your question or select another model.".to_string()
+                },
+                false,
+            ),
             Self::EngineError => (
                 format!("The model engine reported an error and this answer was stopped. Everything written so far is saved. {detail}"),
                 true,
@@ -168,7 +178,7 @@ impl TurnFailureKind {
                 false,
             ),
         };
-        json!({ "error": error.trim(), "kind": self.as_str(), "retryable": true, "offerRepair": offer_repair })
+        json!({ "error": error.trim(), "kind": self.as_str(), "retryable": !matches!(self, Self::EmptyAnswer { used_tools: true }), "offerRepair": offer_repair })
     }
 }
 
@@ -228,7 +238,7 @@ pub fn close_dangling_tool_calls(history: &mut Vec<ChatMessage>) {
 pub fn history_after_failed_turn(history: &[ChatMessage], partial_reply: &str) -> Vec<ChatMessage> {
     let mut out = history.to_vec();
     close_dangling_tool_calls(&mut out);
-    let kept = salvage_partial_reply(partial_reply);
+    let kept = salvage_partial_reply(crate::agentic_loop::answer_after_reasoning(partial_reply));
     // A call the model finished writing but the drop kept from running would sit in the saved chat
     // with nothing after it (and a reload shows it as raw text); answer it like any interrupted call.
     let ends_in_unanswered_call = kept.ends_with("</tool_call>");
@@ -250,6 +260,24 @@ pub fn history_after_failed_turn(history: &[ChatMessage], partial_reply: &str) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_turn_discards_reasoning_and_keeps_visible_partial_text() {
+        assert!(history_after_failed_turn(&[], "Thinking Process: unfinished").is_empty());
+        let kept = history_after_failed_turn(&[], "<think>draft</think>First part");
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].content, "First part");
+    }
+
+    #[test]
+    fn empty_answer_only_offers_retry_before_tools_run() {
+        for used_tools in [false, true] {
+            let payload = TurnFailureKind::EmptyAnswer { used_tools }.event_payload("");
+            assert_eq!(payload["kind"], "empty_answer");
+            assert_eq!(payload["retryable"], !used_tools);
+            assert_eq!(payload["offerRepair"], false);
+        }
+    }
 
     #[test]
     fn a_failed_direct_tool_call_stops_the_turn_with_a_retry_and_no_repair_button() {

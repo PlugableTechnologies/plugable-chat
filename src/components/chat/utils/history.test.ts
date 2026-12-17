@@ -68,3 +68,19 @@ test('implicit Qwen reasoning stays out of follow-up prompts', () => {
     const history = buildChatHistory([{ role: 'assistant', content: 'Thinking Process: draft</think>\n23' }]);
     assert.equal(history[0].content, '23');
 });
+
+test('a cut-off reasoning block cannot contribute a tool call to the next turn', () => {
+    const hidden = 'Thinking Process: draft <tool_call>{}</tool_call>';
+    assert.deepEqual(buildChatHistory([{ role: 'assistant', content: hidden }]), []);
+    const tail = buildChatHistory([{ role: 'assistant', content: hidden + '</think>Visible' }]);
+    assert.deepEqual(tail.map(m => m.content), ['Visible']);
+});
+
+test('reasoning after a real tool call preserves the original result pairing', () => {
+    const history = buildChatHistory([{
+        role: 'assistant',
+        content: '<tool_call>{}</tool_call><think>draft <tool_call>{}</tool_call></think>17',
+        toolCalls: [{isError:false, result:'17'}],
+    }]);
+    assert.deepEqual(history.map(m => m.content), ['<tool_call>{}</tool_call>', '<tool_response>\n17\n</tool_response>', '17']);
+});
