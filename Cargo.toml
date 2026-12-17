@@ -1,6 +1,10 @@
 [workspace]
 members = ["src-tauri", "mcp-test-server"]
 resolver = "2"
+exclude = ["compat/foundry-build-zip"]
+
+[patch.crates-io]
+zip = { path = "compat/foundry-build-zip" }
 
 [profile.release]
 # Thin LTO with parallel code generation: fat LTO + one codegen unit made the optimized Windows

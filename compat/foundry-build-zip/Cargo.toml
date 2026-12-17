@@ -1,0 +1,14 @@
+# Cargo must resolve the SDK 1.2.3 build script's zip = "2" requirement.
+# Only its ZipArchive import is supported. Remove when the SDK accepts zip 9.
+[package]
+name = "zip"
+version = "2.4.2+plugable.1"
+edition = "2021"
+publish = false
+description = "Local Foundry build adapter for the workspace ZIP reader"
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+archive_reader = { package = "zip", version = "=9.0.5", default-features = false, features = ["deflate"] }

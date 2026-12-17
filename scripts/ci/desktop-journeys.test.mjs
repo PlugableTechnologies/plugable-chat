@@ -116,3 +116,30 @@ test('the desktop driver runs each suite hidden with a dedicated recorder and pr
         assert.equal(args.includes('--same-chat'), suite === 'continuity');
     }
 });
+
+import { verifiedRun, complete } from './desktop-endurance.mjs';
+
+test('endurance verifies the native answers, model, process and binary on every restart', () => {
+    const records = fixture('continuity');
+    const report = { pass:true, status:0, driver:'native-cli', suite:'continuity',
+        executableSha256:'original', models:['fixture'] };
+    const valid = (changes, status = 0) => verifiedRun({...report,...changes}, status, 'continuity','original','fixture',records);
+    assert.equal(valid({}),true);
+    for (const change of [{pass:false},{status:1},{signal:'SIGKILL'},{models:['unknown']},
+        {executableSha256:'changed'},{suite:'smoke'},{error:'timeout'}]) {
+        assert.equal(valid(change),false);
+    }
+    assert.equal(valid({},1),false);
+    records[2].reply = 'wrong';
+    assert.equal(valid({}),false);
+});
+
+test('endurance requires two hours, unique evidence and a full mix without failed attempts', () => {
+    const runs = ['continuity','quality','Chicago'].map(suite => ({suite,evidence:suite,pass:true}));
+    assert.equal(complete(runs,7200),true);
+    assert.equal(complete(runs,7199),false);
+    assert.equal(complete(runs.slice(0,2),8000),false);
+    assert.equal(complete([...runs,runs[0]],8000),false);
+    runs[1].pass = false;
+    assert.equal(complete(runs,8000),false);
+});

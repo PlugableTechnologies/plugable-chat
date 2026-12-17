@@ -521,6 +521,58 @@ mod tests {
     use super::*;
 
     #[test]
+    fn foundry_and_spreadsheets_share_one_registry_zip_reader() {
+        // A lockfile refresh could reintroduce the unpatched registry build dependency.
+        let lock = include_str!("../../Cargo.lock");
+        let readers: Vec<_> = lock
+            .split("[[package]]")
+            .filter(|pkg| pkg.trim_start().starts_with(r#"name = "zip""#) && pkg.contains("source = "))
+            .collect();
+        assert_eq!(readers.len(), 1);
+        assert!(readers[0].contains(r#"version = "9.0.5""#));
+    }
+
+    #[test]
+    fn compressed_workbook_preserves_numeric_rows_for_analysis() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("orders.xlsx");
+        let mut archive = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (name, xml) in [
+            ("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+                <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+            </Types>"#),
+            ("_rels/.rels", r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+            </Relationships>"#),
+            ("xl/_rels/workbook.xml.rels", r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+            </Relationships>"#),
+            ("xl/workbook.xml", r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+                <sheets><sheet name="Orders" sheetId="1" r:id="rId1"/></sheets>
+            </workbook>"#),
+            ("xl/worksheets/sheet1.xml", r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+                <sheetData>
+                    <row r="1"><c r="A1" t="inlineStr"><is><t>Units</t></is></c></row>
+                    <row r="2"><c r="A2"><v>12</v></c></row>
+                    <row r="3"><c r="A3"><v>5</v></c></row>
+                </sheetData>
+            </worksheet>"#),
+        ] {
+            archive.start_file(name, options).unwrap();
+            archive.write_all(xml.as_bytes()).unwrap();
+        }
+        drop(archive.finish().unwrap());
+        let data = parse_tabular_file(&path).unwrap();
+        assert_eq!(data.headers, ["Units"]);
+        assert_eq!(data.rows, [vec![TypedValue::Int(12)], vec![TypedValue::Int(5)]]);
+    }
+
+    #[test]
     fn test_is_missing_value() {
         assert!(is_missing_value(""));
         assert!(is_missing_value("N/A"));
