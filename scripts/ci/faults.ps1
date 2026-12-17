@@ -364,6 +364,39 @@ function Start-SlowMcpServer($Ctx, [string]$StartedFile, [int]$SleepSeconds = 60
 $Scenarios = [ordered]@{}
 function Register($name, $issue, $tags, $desc, [scriptblock]$body) { $Scenarios[$name] = @{ Name = $name; Issue = $issue; Tags = $tags; Desc = $desc; Body = $body } }
 
+Register "sources-ui" "MCP-02" @("cpu") "installed app: open Sources, correct a bad address, find browser sign-in and edit" {
+    param($ctx)
+    $f = @(Start-Fresh $ctx); if ($f.Count) { return @{ Failures = $f } }
+    $oldFlags = $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+    try {
+        $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--force-renderer-accessibility"
+        $exeHash = (Get-FileHash -LiteralPath $Exe -Algorithm SHA256).Hash
+        Write-Host "Installed app SHA256 $exeHash"
+        foreach ($attempt in 1..3) {
+            $homeDir = Join-Path $ctx.Dir "profile-$attempt"
+            $app = Start-Process -FilePath $Exe -WorkingDirectory $InstallDir -ArgumentList @("--ephemeral", "--chat-home", $homeDir) -PassThru
+            try {
+                # Windows PowerShell provides the desktop UI Automation assemblies on the hosted image.
+                $driver = Join-Path $PSScriptRoot "windows-sources.ps1"
+                $output = & powershell.exe -NoProfile -NonInteractive -File $driver -AppProcessId $app.Id
+                if ($LASTEXITCODE -ne 0 -or -not ($output -match "MCP-02 invalid URL recovery")) {
+                    throw "Installed Sources UI check failed on run $attempt"
+                }
+                Write-Host "MCP-02 run $attempt succeeded on $exeHash"
+            } finally {
+                $app.Refresh()
+                if (-not $app.HasExited) {
+                    $null = $app.CloseMainWindow()
+                    if (-not $app.WaitForExit(10000)) { $app.Kill(); throw "Application did not close normally" }
+                }
+            }
+        }
+    } finally {
+        $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $oldFlags
+    }
+    return @{ Failures = $f }
+}
+
 Register "baseline" "#1 #2" @("cpu") "fresh install, first run on a healthy host: hook ran, embedding and ready ok" {
     param($ctx)
     $f = @(Start-Fresh $ctx); if ($f.Count) { return @{ Failures = $f } }

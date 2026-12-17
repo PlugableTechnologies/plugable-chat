@@ -386,6 +386,28 @@ pub fn parse_http_reply(content_type: &str, body: &str, expected_id: u64) -> Res
     Err(format!("The server's reply held no response to request {}", expected_id))
 }
 
+// A local program can print passwords, file contents or environment variables on startup.
+// Only retain recognized remediation advice, never the program's output.
+fn startup_hint(line: &str) -> Option<&'static str> {
+    let line = line.to_ascii_lowercase();
+    if ["unauthorized", "invalid token", "authentication failed", "invalid credentials"].iter().any(|s| line.contains(s)) {
+        Some("Check the account or access token for this program.")
+    } else if ["module not found", "no module named", "cannot find module", "command not found"].iter().any(|s| line.contains(s)) {
+        Some("Check that the program and its required packages are installed.")
+    } else if line.contains("permission denied") || line.contains("access denied") {
+        Some("Check access to the program and its files.")
+    } else {
+        None
+    }
+}
+
+fn format_error_with_output(base: String, hints: &[String]) -> String {
+    match hints.last() {
+        Some(hint) => format!("{base} {hint}"),
+        None => base,
+    }
+}
+
 /// `serverInfo.name` from an `initialize` result; blank counts as absent.
 pub fn server_name_from_initialize(init: &Value) -> Option<String> {
     let name = init.get("serverInfo")?.get("name")?.as_str()?.trim();
@@ -445,7 +467,11 @@ impl McpServerConnection {
         match read_result {
             Ok(Ok(response)) => {
                 if let Some(error) = response.error {
-                    Err(format!("MCP error {}: {}", error.code, error.message))
+                    if self.config.credential_id.is_some() {
+                        Err(format!("MCP error {}. Check access to this tool and its inputs.", error.code))
+                    } else {
+                        Err(format!("MCP error {}: {}", error.code, error.message))
+                    }
                 } else {
                     response
                         .result
@@ -805,13 +831,12 @@ impl McpToolRouterActor {
                 let mut signaled_ready = false;
                 while let Ok(Some(line)) = lines.next_line().await {
 
-                    // Store in buffer for error reporting (keep last 50 lines)
-                    {
+                    if let Some(hint) = startup_hint(&line) {
                         let mut buffer = stderr_buffer_clone.lock().await;
                         if buffer.len() >= 50 {
                             buffer.remove(0);
                         }
-                        buffer.push(line.clone());
+                        buffer.push(hint.to_owned());
                     }
 
                     // For cargo run, detect when the actual server starts
@@ -858,15 +883,7 @@ impl McpToolRouterActor {
         };
         tokio::time::sleep(startup_delay).await;
 
-        // Helper to format error with captured output
-        let format_error_with_output = |base_error: String, stderr_buf: &[String]| -> String {
-            let mut error = base_error;
-            if !stderr_buf.is_empty() {
-                error.push_str("\n\n--- stderr output ---\n");
-                error.push_str(&stderr_buf.join("\n"));
-            }
-            error
-        };
+
 
         // Check if process is still running
         match connection.exited() {
@@ -1182,7 +1199,7 @@ impl McpToolRouterActor {
     }
 
     /// Test a stdio server config - spawns process, initializes, gets tools, then cleans up
-    /// Captures stdout/stderr and includes them in error messages for debugging
+    /// Test and normal startup use the same safe error hints.
     async fn test_stdio_server_config(
         &self,
         config: McpServerConfig,
@@ -1235,12 +1252,12 @@ impl McpToolRouterActor {
                 let reader = BufReader::new(stderr);
                 let mut lines = reader.lines();
                 while let Ok(Some(line)) = lines.next_line().await {
+                    let Some(hint) = startup_hint(&line) else { continue; };
                     let mut buffer = stderr_buffer_clone.lock().await;
-                    // Keep last 50 lines to avoid memory issues
                     if buffer.len() >= 50 {
                         buffer.remove(0);
                     }
-                    buffer.push(line);
+                    buffer.push(hint.to_owned());
                 }
             });
         }
@@ -1264,15 +1281,7 @@ impl McpToolRouterActor {
         };
         tokio::time::sleep(startup_delay).await;
 
-        // Helper to format error with captured output
-        let format_error_with_output = |base_error: String, stderr_buf: &[String]| -> String {
-            let mut error = base_error;
-            if !stderr_buf.is_empty() {
-                error.push_str("\n\n--- stderr output ---\n");
-                error.push_str(&stderr_buf.join("\n"));
-            }
-            error
-        };
+
 
         // Check if process is still running
         match connection.exited() {
@@ -1607,6 +1616,16 @@ for line in sys.stdin:
         let actor = McpToolRouterActor::new(rx);
         actor.connect_http_server(http_config(url, timeout_secs)).await?;
         Ok(actor)
+    }
+
+    #[test]
+    fn connector_stderr_never_enters_the_error_payload() {
+        let lines = ["invalid token: private-marker", "private-marker", "cannot find module private-marker"];
+        let hints: Vec<_> = lines.iter().filter_map(|s| startup_hint(s).map(str::to_owned)).collect();
+        let message = format_error_with_output("Connection failed.".into(), &hints);
+        assert!(message.contains("required packages"));
+        assert!(!message.contains("private-marker"));
+        assert!(!format!("{hints:?}").contains("private-marker"));
     }
 
     #[tokio::test]

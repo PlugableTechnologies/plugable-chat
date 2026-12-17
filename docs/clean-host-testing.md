@@ -4,6 +4,10 @@ Run in this order on every release candidate. Stage 1 proves each failure shows 
 missing (Stage 2) and run the intended tests (Stage 3). Never skip to Stage 3 on a machine that already has the dependencies:
 that is how the "Foundry must be installed" report was missed.
 
+## Installed Sources navigation
+
+The default clean-host matrix includes `sources-ui`. A fresh installer is launched three times with separate chat homes. Windows UI Automation opens Sources, submits a malformed address, verifies the name survived, corrects the URL, finds sign-in and edits the address again. It stops on the first failure. No server is contacted by the connection form. This covers the validation part of MCP-02. Credential storage and actual MCP requests have separate tests.
+
 ## Stage 1: before dependencies (record screenshot + the copied details for each row)
 
 | # | Case | How to create it | Expected result |

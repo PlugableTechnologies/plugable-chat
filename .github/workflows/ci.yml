@@ -201,6 +201,10 @@ jobs:
       - name: Rust unit tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
 
+      - name: Check Windows Credential Manager with one disposable MCP token
+        timeout-minutes: 3
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib native_credential_round_trip -- --ignored
+
       # --debug on purpose: the workspace's release profile (fat LTO, one codegen unit,
       # lancedb + datafusion) ran for 77 minutes without finishing on a hosted runner.
       # A debug-profile installer builds from the cache in minutes and exercises the same

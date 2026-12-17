@@ -23,6 +23,11 @@ function WritePin($name, $sha) {
 }
 
 try {
+    foreach ($name in @('faults.ps1', 'windows-sources.ps1')) {
+        $syntaxErrors = $null
+        $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $name), [ref]$null, [ref]$syntaxErrors)
+        Check "$name parses" ($syntaxErrors.Count -eq 0) ($syntaxErrors -join ' ')
+    }
     # --- pin ---
     $shipped = Test-VcRedistPin -PinFile (Join-Path $PSScriptRoot "vcredist.pin.json")
     Check "shipped pin is a TODO and is rejected (until a human pins it)" ((-not $shipped.Ok) -or ($shipped.Pin.sha256 -match '^[0-9a-f]{64}$')) $shipped.Reason
