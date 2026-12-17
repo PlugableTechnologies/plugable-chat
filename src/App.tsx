@@ -1,3 +1,4 @@
+import { useDisplay } from './store/display';
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import type { ReasoningEffort } from "./store/chat-store";
@@ -8,11 +9,10 @@ import { useChatStore } from "./store/chat-store";
 import { useSettingsStore } from "./store/settings-store";
 import { AlertTriangle, X } from "lucide-react";
 import { formatBytes } from "./store/chat/operations";
-import { buildWelcomeMessage } from "./store/chat/welcome-message";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { groupByTrust, EXPERIMENTAL_SECTION_TITLE, VERIFIED_SECTION_TITLE } from "./lib/verified-models";
 import { listen } from "@tauri-apps/api/event";
-import { asSettingsTab, directToolOptionValue, modelDropdownLabel, parseDirectToolOptionValue, toolFromLabel } from "./lib/direct-tools";
+import { asSettingsTab, directToolOptionValue, parseDirectToolOptionValue, toolFromLabel } from "./lib/direct-tools";
 
 // Full-pane card for catastrophic failures (the AI engine cannot start). The backend writes the
 // whole message in plain language, so this only renders it, makes links clickable and lets the
@@ -109,7 +109,7 @@ function ErrorBanner() {
 
 
 function App() {
-  const { currentModel, cachedModels, modelInfo, reasoningEffort, setReasoningEffort, isConnecting, retryConnection, fetchCachedModels, startSystemChat, chatMessages, hasFetchedCachedModels, loadModel, operationStatus, startupState, handshakeComplete, operations, downloadingModelName, downloadingModelSizeBytes } = useChatStore();
+  const { currentModel, cachedModels, modelInfo, reasoningEffort, setReasoningEffort, isConnecting, retryConnection, fetchCachedModels, loadModel, operationStatus, startupState, handshakeComplete, operations, downloadingModelName, downloadingModelSizeBytes } = useChatStore();
   const launchState = useChatStore((s) => s.modelState.state);
   const directTools = useChatStore((s) => s.directTools);
   const activeDirectTool = useChatStore((s) => s.getActiveDirectTool());
@@ -152,7 +152,6 @@ function App() {
     }
   }, [launchState]);
   const effortOptions: ReasoningEffort[] = ['low', 'medium', 'high'];
-  const hasShownHelpChat = useRef(false);
   console.log("App component rendering...");
   
   // Check if current model supports various features
@@ -165,38 +164,29 @@ function App() {
   const modelsSelectable = cachedModels.length > 0 && !modelStarting
     && currentModel !== 'Unavailable' && currentModel !== 'No models' && currentModel !== 'Downloading...';
   
-  // Detect when startup is fully complete but no models are available
-  // Show help chat to guide user on loading models
   useEffect(() => {
-    // Only trigger once, when:
-    // 1. Not connecting anymore
-    // 2. We've actually completed fetching cached models (hasFetchedCachedModels)
-    // 3. currentModel is 'No models' (not 'Downloading...' or other transient states)
-    // 4. Haven't shown help chat before
-    // 5. No existing messages in chat
-    // Note: We show help even during auto-download so users understand what's happening
-    const shouldShowHelp = currentModel === 'No models' || currentModel === 'Downloading...';
-    if (!isConnecting && hasFetchedCachedModels && shouldShowHelp && !hasShownHelpChat.current && chatMessages.length === 0) {
-      hasShownHelpChat.current = true;
-      // The backend flag survives restarts; the ref only stops a double fire within this session.
-      invoke<{ first_run_completed?: boolean }>('get_settings')
-        .then((settings) => {
-          if (settings?.first_run_completed) return;
-          const st = useChatStore.getState();
-          startSystemChat(buildWelcomeMessage({
-            modelName: st.downloadingModelName,
-            modelSizeBytes: st.downloadingModelSizeBytes,
-            operations: st.operations,
-          }), 'Getting Started');
-          invoke('mark_first_run_complete').catch((e) => console.warn('[App] mark_first_run_complete failed', e));
-        })
-        .catch((e) => {
-          hasShownHelpChat.current = false;
-          console.warn('[App] get_settings failed; will retry welcome check', e);
-        });
-    }
-  }, [isConnecting, hasFetchedCachedModels, currentModel, startSystemChat, chatMessages.length]);
-  
+    const onShortcut = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.isComposing || useSettingsStore.getState().isSettingsOpen) return;
+      const selectors: Record<string, string> = { k: '.sidebar-search', j: '.chat-input-textarea', n: '.sidebar-new-chat-button', ',': '.sidebar-settings-button' };
+      const target = document.querySelector<HTMLElement>(selectors[event.key.toLowerCase()] ?? '.no-shortcut');
+      if (!target) return;
+      event.preventDefault();
+      if (target.tagName === 'BUTTON') target.click();
+      else target.focus();
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, []);
+
+  const theme = useDisplay(state => state.theme);
+  useEffect(() => {
+    const system = window.matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => document.documentElement.classList.toggle('chat-dark', theme === 'dark' || (theme === 'system' && system.matches));
+    sync();
+    system.addEventListener('change', sync);
+    return () => system.removeEventListener('change', sync);
+  }, [theme]);
+
   // Handle clicking on the "no models" dropdown to refresh
   const handleRefreshModels = async () => {
     console.log('[App] Refreshing cached models...');
@@ -540,7 +530,7 @@ function App() {
           </div>
           <div className="flex-1" />
           <div className="app-model-controls flex items-center gap-2 text-sm text-gray-500">
-            <span className="app-model-label">{modelDropdownLabel(directTools)}</span>
+            <span className="app-model-label">Model:</span>
             {(() => {
               const modelStatusNode = modelStarting ? (
                 <span className="app-model-status text-gray-500 flex items-center gap-1.5">
@@ -580,31 +570,16 @@ function App() {
                 </button>
               );
               if (!modelsSelectable && directTools.length === 0) return modelStatusNode;
-              const selectValue = activeDirectTool ? directToolOptionValue(activeDirectTool) : modelsSelectable ? currentModel : '';
               const modelSelector = (
-                <div className="app-model-selector flex items-center gap-1.5">
-                  <select 
+                <div className="app-model-selector flex flex-wrap items-center gap-1.5">
+                  {modelsSelectable && <select
+                    aria-label="Local model"
                     data-testid="model-tool-select"
-                    value={selectValue} 
-                    onChange={(e) => {
-                      const chosenTool = parseDirectToolOptionValue(e.target.value);
-                      if (chosenTool) {
-                        void chooseDirectTool(chosenTool);
-                        return;
-                      }
-                      const newModel = e.target.value;
-                      // Choosing a model ends a tool choice, even when it is the model already loaded.
-                      if (activeDirectTool) void chooseDirectTool(null);
-                      if (newModel !== currentModel) {
-                        // Load the new model into VRAM (shows status bar)
-                        loadModel(newModel);
-                      }
-                    }} 
-                    className="rounded-md border border-gray-300 bg-white px-2 py-1 text-[11px] font-semibold text-gray-700 focus:border-gray-500 focus:outline-none max-w-[240px]" 
-                    title={directTools.length > 0 ? "Select a cached model, or an MCP tool to call directly" : "Select a cached model"}
-                    disabled={operationStatus?.type === 'loading' || operationStatus?.type === 'downloading'}
+                    value={currentModel}
+                    disabled={!!activeDirectTool || operationStatus?.type === 'loading' || operationStatus?.type === 'downloading'}
+                    className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs max-w-[200px]"
+                    onChange={e => loadModel(e.target.value)}
                   >
-                    {selectValue === '' && <option value="" disabled>Select a tool</option>}
                     {modelsSelectable && (() => {
                       const { verified, experimental } = groupByTrust(cachedModels, (m) => m.model_id);
                       const option = (model: (typeof cachedModels)[number]) => (
@@ -621,16 +596,16 @@ function App() {
                         </>
                       );
                     })()}
-                    {directTools.length > 0 && (
-                      <optgroup label="Tools (no model is used)">
-                        {directTools.map((tool) => (
-                          <option key={directToolOptionValue(tool)} value={directToolOptionValue(tool)} title={tool.description ?? undefined}>
-                            {tool.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </select>
+                  </select>}
+                  {directTools.length > 0 && <label className="app-direct-tools flex items-center gap-1 text-xs">Tools
+                    <select aria-label="Direct tool" data-testid="direct-tool-select"
+                      className="rounded-md border border-gray-300 bg-white py-1 max-w-[200px]"
+                      value={activeDirectTool ? directToolOptionValue(activeDirectTool) : ''}
+                      onChange={e => void chooseDirectTool(parseDirectToolOptionValue(e.target.value))}>
+                      <option value="">Use local model</option>
+                      {directTools.map(tool => <option key={directToolOptionValue(tool)} value={directToolOptionValue(tool)} title={tool.description ?? undefined}>{tool.label}</option>)}
+                    </select>
+                  </label>}
                   {hasToolCalling && !activeDirectTool && modelsSelectable && (
                     <button 
                       onClick={() => {

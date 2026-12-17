@@ -246,3 +246,19 @@
 .katex .katex-html .mord.text {
   color: inherit;
 }
+@media screen {
+  .chat-dark body { background: #17191d; }
+  .chat-dark #root { background: #fff; filter: invert(0.92) hue-rotate(180deg); }
+  .chat-dark #root :is(img, video, canvas, picture) { filter: hue-rotate(180deg) invert(1); }
+}
+button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible {
+  outline: 2px solid #2563eb; outline-offset: 2px;
+}
+
+@media print {
+  body, html, #root, #root *:has(.chat-scroll-region), .chat-scroll-region {
+    position: static !important; height: auto !important; overflow: visible !important; display: block !important;
+  }
+  .app-header-bar, .sidebar-layout, .chat-input-section, .chat-message-actions, button { display: none !important; }
+  .chat-message-row { break-inside: avoid; }
+}

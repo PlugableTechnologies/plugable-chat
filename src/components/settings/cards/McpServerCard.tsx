@@ -1,3 +1,4 @@
+import { useDisplay } from '../../../store/display';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { ChevronDown, ChevronUp, Play, CheckCircle, XCircle, Loader2, Trash2, RotateCcw, Save } from 'lucide-react';
 import { useSettingsStore, type McpServerConfig, type McpTool } from '../../../store/settings-store';
@@ -41,6 +42,7 @@ export function McpServerCard({
     const [isDirty, setIsDirty] = useState(false);
     // Track config id to detect when we switch to a different server
     const configIdRef = useRef(config.id);
+    const developer = useDisplay(state => state.developer);
     const { serverStatuses } = useSettingsStore();
     const status = serverStatuses[config.id];
 
@@ -108,31 +110,25 @@ export function McpServerCard({
 
     const handleSave = useCallback(async () => {
         setStartError(null);
+        setIsTesting(true);
+        setTestResult(null);
         try {
+            // A broken edit must not overwrite a working connection.
+            const found = localConfig.enabled
+                ? await invoke<McpTool[]>('test_mcp_server_config', { config: localConfig })
+                : undefined;
             await onSave(localConfig);
-        } catch (e: any) {
-            setStartError(e?.message || String(e));
-            return;
-        }
-        setIsDirty(false);
-
-        // Only test the connection if the server is enabled
-        if (localConfig.enabled) {
-            setIsTesting(true);
-            setTestResult(null);
-            try {
-                const tools = await invoke<McpTool[]>('test_mcp_server_config', { config: localConfig });
-                setTestResult({ success: true, tools });
-                setTools(tools);
-            } catch (e: any) {
-                setTestResult({ success: false, error: e.message || String(e) });
-            } finally {
-                setIsTesting(false);
+            setIsDirty(false);
+            if (found) {
+                setTestResult({ success: true, tools: found });
+                setTools(found);
             }
-        } else {
-            // Clear any previous test result when saving a disabled server
-            setTestResult(null);
-            setTools([]);
+        } catch (e) {
+            const error = e instanceof Error ? e.message : String(e);
+            setTestResult({ success: false, error });
+            setStartError(error);
+        } finally {
+            setIsTesting(false);
         }
     }, [localConfig, onSave]);
 
@@ -441,13 +437,13 @@ export function McpServerCard({
                     {/* Tool system prompts */}
                     <div className="space-y-2">
                         <div className="flex items-center justify-between">
-                            <label className="text-xs font-medium text-gray-600">Tool system prompts</label>
+                            <label className="text-xs font-medium text-gray-600">{developer ? 'Tool system prompts' : 'Available tools'}</label>
                             {!localConfig.enabled && (
                                 <span className="text-[11px] text-gray-500">Enable this server to load tools</span>
                             )}
                         </div>
                         {!localConfig.enabled && (
-                            <p className="text-xs text-gray-500">Turn on this server to view its tools and edit their prompts.</p>
+                            <p className="text-xs text-gray-500">Turn on this server to view its tools.</p>
                         )}
                         {localConfig.enabled && loadingTools && (
                             <div className="flex items-center gap-2 text-xs text-gray-600 bg-gray-50 px-3 py-2 rounded-lg">
@@ -504,6 +500,7 @@ export function McpServerCard({
                                                     </div>
                                                 </div>
                                             )}
+                                            {developer && <>
                                             <label className="block text-xs font-medium text-gray-600 mt-3 mb-1">System prompt (optional)</label>
                                             <textarea
                                                 value={value}
@@ -516,6 +513,7 @@ export function McpServerCard({
                                             <p className="text-[11px] text-gray-500 mt-1">
                                                 Appended to the system prompt when this tool is enabled.
                                             </p>
+                                            </>}
                                         </div>
                                     );
                                 })}

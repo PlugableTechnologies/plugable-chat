@@ -63,3 +63,8 @@ test('a half-written tool call at the end of a cut-off reply is not sent', () =>
     const h = buildChatHistory([{ role: 'assistant', content: 'Looking.<tool_call>{"na' }]);
     assert.deepEqual(h.map((m) => m.content), ['Looking.']);
 });
+
+test('implicit Qwen reasoning stays out of follow-up prompts', () => {
+    const history = buildChatHistory([{ role: 'assistant', content: 'Thinking Process: draft</think>\n23' }]);
+    assert.equal(history[0].content, '23');
+});

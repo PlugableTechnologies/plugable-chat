@@ -7464,6 +7464,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "similar",
+ "sqlparser",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

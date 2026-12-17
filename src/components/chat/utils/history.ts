@@ -46,7 +46,9 @@ export interface HistoryToolRecord {
 const TOOL_CALL_BLOCK = /<tool_call>[\s\S]*?<\/tool_call>/g;
 
 function visibleText(text: string): string {
-    return stripResponseWrapperEcho(stripTrailingNotice(text));
+    const answer = text.includes('</think>') ? text.slice(text.indexOf('</think>') + 8).trimStart() : text;
+    if (answer.trimStart().startsWith('<think>')) return '';
+    return stripResponseWrapperEcho(stripTrailingNotice(answer));
 }
 
 /**

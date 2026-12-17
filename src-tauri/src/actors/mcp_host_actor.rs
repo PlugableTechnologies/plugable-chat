@@ -159,8 +159,6 @@ impl StdioLink {
                         continue;
                     }
 
-                    println!("McpHostActor: Received: {}", trimmed);
-
                     // A message with a method is the server talking to us (a notification, or a
                     // request such as ping), never the response we are waiting for. Answer a ping
                     // so a server that checks on us does not give up; ignore the rest.
@@ -197,8 +195,8 @@ impl StdioLink {
                         Err(e) => {
                             // Might be a notification or other message, skip
                             println!(
-                                "McpHostActor: Skipping non-response line: {} ({})",
-                                trimmed, e
+                                "McpHostActor: Skipping invalid message at line {}",
+                                e.line()
                             );
                             continue;
                         }
@@ -285,7 +283,7 @@ impl HttpLink {
             .text()
             .await
             .map_err(|e| format!("Failed to read the reply from {}: {}", self.url, e))?;
-        println!("McpHostActor: Received (HTTP {}): {}", status.as_u16(), text.chars().take(2000).collect::<String>());
+
         if !status.is_success() {
             let detail: String = text.trim().chars().take(300).collect();
             return Err(format!("HTTP {} from {}{}", status.as_u16(), self.url, if detail.is_empty() { String::new() } else { format!(": {}", detail) }));
@@ -403,7 +401,7 @@ impl McpServerConnection {
         let request_str = serde_json::to_string(&request)
             .map_err(|e| format!("Failed to serialize request: {}", e))?;
 
-        println!("McpHostActor: Sending: {}", request_str);
+        println!("McpHostActor: Sending: {}", json!({"method": method}));
 
         // The whole exchange (write, then read the answer with the matching id) shares one limit.
         let request_timeout = request_timeout_for(&self.config);
@@ -458,8 +456,6 @@ impl McpServerConnection {
 
         let notif_str = serde_json::to_string(&notification)
             .map_err(|e| format!("Failed to serialize notification: {}", e))?;
-
-        println!("McpHostActor: Sending notification: {}", notif_str);
 
         match &mut self.link {
             Link::Stdio(link) => link.send_line(&notif_str, "notification").await,
@@ -696,7 +692,7 @@ impl McpToolRouterActor {
             Transport::Http { url } => url.clone(),
             Transport::Stdio => return Err("Not an HTTP server".to_string()),
         };
-        println!("McpHostActor: Connecting over HTTP to {}", url);
+
         let mut connection = McpServerConnection {
             config: config.clone(),
             link: Link::Http(HttpLink::new(&url)?),
@@ -724,10 +720,6 @@ impl McpToolRouterActor {
             .clone()
             .ok_or_else(|| "No command specified for stdio transport".to_string())?;
 
-        println!(
-            "McpHostActor: Spawning process: {} {:?}",
-            command, config.args
-        );
 
         let mut cmd = Command::new(&command);
         cmd.args(&config.args);
@@ -768,14 +760,12 @@ impl McpToolRouterActor {
         let (stderr_ready_tx, mut stderr_ready_rx) = tokio::sync::mpsc::channel::<()>(1);
 
         if let Some(stderr) = stderr {
-            let server_id_clone = config.id.clone();
             let command_clone = command.clone();
             tokio::spawn(async move {
                 let reader = BufReader::new(stderr);
                 let mut lines = reader.lines();
                 let mut signaled_ready = false;
                 while let Ok(Some(line)) = lines.next_line().await {
-                    println!("McpHostActor [{}] stderr: {}", server_id_clone, line);
 
                     // Store in buffer for error reporting (keep last 50 lines)
                     {
@@ -1055,53 +1045,19 @@ impl McpToolRouterActor {
             "McpHostActor: SyncEnabledServers called with {} configs",
             configs.len()
         );
-        for cfg in &configs {
-            println!(
-                "McpHostActor:   Config: '{}' (id={}, enabled={}, transport={:?}, command={:?})",
-                cfg.name,
-                cfg.id,
-                cfg.enabled,
-                cfg.transport,
-                cfg.command
-            );
-        }
-
-        // Get currently connected server IDs
-        let connected_ids: Vec<String> = {
-            let connections = self.connections.read().await;
-            connections.keys().cloned().collect()
-        };
-
-        println!(
-            "McpHostActor: Currently connected servers: {:?}",
-            connected_ids
-        );
-
-        // Connect enabled servers that aren't connected
-        for config in &configs {
-            if config.enabled && !connected_ids.contains(&config.id) {
-                println!(
-                    "McpHostActor: ➡️ Connecting enabled server: '{}' (id={}, command={:?}, args={:?})",
-                    config.name, config.id, config.command, config.args
-                );
-                let result = self.connect_server(config.clone()).await;
-                match &result {
-                    Ok(()) => println!(
-                        "McpHostActor: ✓ Successfully connected: '{}' ({})",
-                        config.name, config.id
-                    ),
-                    Err(e) => println!(
-                        "McpHostActor: ❌ Failed to connect '{}' ({}): {}",
-                        config.name, config.id, e
-                    ),
-                }
-                results.push((config.id.clone(), result));
-            } else if config.enabled {
-                println!(
-                    "McpHostActor: ⏭️ Skipping already connected server: '{}' ({})",
-                    config.name, config.id
-                );
+        let connected_ids: Vec<String> = self.connections.read().await.keys().cloned().collect();
+        for config in configs.iter().filter(|c| c.enabled) {
+            let unchanged = self.connections.read().await.get(&config.id)
+                .is_some_and(|entry| entry.config == *config);
+            if unchanged {
+                continue;
             }
+            // Swap only after the replacement has initialized. In-flight calls own their old connection.
+            let result = match config.transport {
+                Transport::Http { .. } => self.connect_http_server(config.clone()).await,
+                Transport::Stdio => self.connect_stdio_server(config.clone()).await,
+            };
+            results.push((config.id.clone(), result));
         }
 
         // Disconnect servers that are explicitly provided in the list but disabled
@@ -1184,10 +1140,6 @@ impl McpToolRouterActor {
             .clone()
             .ok_or_else(|| "No command specified for stdio transport".to_string())?;
 
-        println!(
-            "McpHostActor: Test - Spawning process: {} {:?}",
-            command, config.args
-        );
 
         let mut cmd = Command::new(&command);
         cmd.args(&config.args);
@@ -1225,14 +1177,12 @@ impl McpToolRouterActor {
         // Capture stderr in a shared buffer for error reporting
         let stderr_buffer = Arc::new(tokio::sync::Mutex::new(Vec::<String>::new()));
         let stderr_buffer_clone = stderr_buffer.clone();
-        let server_id_clone = config.id.clone();
 
         if let Some(stderr) = stderr {
             tokio::spawn(async move {
                 let reader = BufReader::new(stderr);
                 let mut lines = reader.lines();
                 while let Ok(Some(line)) = lines.next_line().await {
-                    println!("McpHostActor [TEST {}] stderr: {}", server_id_clone, line);
                     let mut buffer = stderr_buffer_clone.lock().await;
                     // Keep last 50 lines to avoid memory issues
                     if buffer.len() >= 50 {
@@ -1392,18 +1342,6 @@ async fn execute_tool_on(
     tool_name: &str,
     arguments: Value,
 ) -> Result<McpToolResult, String> {
-    // Log the input
-    println!("\n╔══════════════════════════════════════════════════════════════");
-    println!("║ MCP TOOL CALL INPUT");
-    println!("╠══════════════════════════════════════════════════════════════");
-    println!("║ Server:    {}", server_id);
-    println!("║ Tool:      {}", tool_name);
-    println!(
-        "║ Arguments: {}",
-        serde_json::to_string_pretty(&arguments).unwrap_or_else(|_| arguments.to_string())
-    );
-    println!("╚══════════════════════════════════════════════════════════════\n");
-
     // Hold the table lock only long enough to find the server; the call itself can take minutes.
     let connection = {
         let connections = connections.read().await;
@@ -1415,6 +1353,10 @@ async fn execute_tool_on(
     })?;
     let mut connection = connection.lock().await;
 
+    if connection.config.is_database_source {
+        super::read_query::check_tool(tool_name, &arguments)?;
+    }
+
     let result = connection
         .send_request(
             "tools/call",
@@ -1425,53 +1367,7 @@ async fn execute_tool_on(
         )
         .await;
 
-    match result {
-        Ok(raw_result) => {
-            // Parse the result
-            let tool_result: McpToolResult = serde_json::from_value(raw_result.clone())
-                .map_err(|e| format!("Failed to parse tool result: {}", e))?;
-
-            // Log the output
-            println!("\n╔══════════════════════════════════════════════════════════════");
-            println!("║ MCP TOOL CALL OUTPUT");
-            println!("╠══════════════════════════════════════════════════════════════");
-            println!("║ Server:   {}", server_id);
-            println!("║ Tool:     {}", tool_name);
-            println!("║ Is Error: {}", tool_result.is_error);
-            println!("║ Content:");
-            for content in &tool_result.content {
-                if let Some(text) = &content.text {
-                    // Indent multi-line output
-                    for line in text.lines() {
-                        println!("║   {}", line);
-                    }
-                }
-                if let Some(data) = &content.data {
-                    let preview: String = data.chars().take(200).collect();
-                    println!(
-                        "║   [Binary data: {} bytes, preview: {}...]",
-                        data.len(),
-                        preview
-                    );
-                }
-            }
-            println!("╚══════════════════════════════════════════════════════════════\n");
-
-            Ok(tool_result)
-        }
-        Err(e) => {
-            // Log the error
-            println!("\n╔══════════════════════════════════════════════════════════════");
-            println!("║ MCP TOOL CALL ERROR");
-            println!("╠══════════════════════════════════════════════════════════════");
-            println!("║ Server: {}", server_id);
-            println!("║ Tool:   {}", tool_name);
-            println!("║ Error:  {}", e);
-            println!("╚══════════════════════════════════════════════════════════════\n");
-
-            Err(e)
-        }
-    }
+    serde_json::from_value(result?).map_err(|e| format!("Failed to parse tool result: {e}"))
 }
 
 #[cfg(test)]
@@ -1659,6 +1555,20 @@ for line in sys.stdin:
         let actor = McpToolRouterActor::new(rx);
         actor.connect_http_server(http_config(url, timeout_secs)).await?;
         Ok(actor)
+    }
+
+    #[tokio::test]
+    async fn a_failed_edit_keeps_the_live_server_and_a_valid_edit_replaces_it() {
+        let url = stub_url("").await;
+        let actor = connect_http(&url, None).await.unwrap();
+        let failed = actor.sync_enabled_servers(vec![http_config("invalid", None)]).await;
+        assert!(failed[0].1.is_err());
+        let reply = actor.execute_tool("stub", "test_echo", json!({"message":"still here"})).await.unwrap();
+        assert_eq!(crate::tool_execution::mcp_result_text(&reply), "Echo: still here");
+        let replacement = http_config(&stub_url("").await, Some(44));
+        let results = actor.sync_enabled_servers(vec![replacement.clone()]).await;
+        assert!(results[0].1.is_ok());
+        assert_eq!(actor.connections.read().await["stub"].config, replacement);
     }
 
     #[tokio::test]

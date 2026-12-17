@@ -13,10 +13,9 @@ interface InlineToolCallResultProps {
  * This component shows the raw data inside an expandable accordion
  */
 export const InlineToolCallResult = ({ call }: InlineToolCallResultProps) => {
-    // Auto-expand arguments on error for easier debugging
-    const [showArgs, setShowArgs] = useState(call.isError);
+    const [showArgs, setShowArgs] = useState(false);
     const [argsText, setArgsText] = useState<string | null>(
-        call.isError ? JSON.stringify(call.arguments, null, 2) : null
+        null
     );
     const [showResult, setShowResult] = useState(false);
     const [resultText, setResultText] = useState<string | null>(null);
@@ -77,7 +76,7 @@ export const InlineToolCallResult = ({ call }: InlineToolCallResultProps) => {
             <div className="font-mono text-gray-500">
                 {call.server} › {call.tool}
             </div>
-            {/* Arguments stay open on errors so users can debug */}
+
             <details
                 className="mt-1"
                 onToggle={(e) => handleToggleArgs((e.target as HTMLDetailsElement).open)}

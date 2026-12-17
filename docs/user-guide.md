@@ -54,19 +54,34 @@ correctly. **Phi-4-mini** is a lighter alternative that answered six of the seve
 3. Earlier conversations are listed in the left panel. Click one to reopen it. **Not yet tested:** renaming, pinning and
    deleting conversations from the **...** menu next to each one, and searching them.
 
-## 4a. Ask a tool directly, without the model
+## 4a. Connect a source
 
-**Not yet tested** on a real machine.
+**Preview features under test.** You can draft a question during setup. Wait for the model to be ready before sending it.
 
-When Plugable Chat is connected to a tool server (**Settings > Tools**), some of its tools take a single piece of text, such as a question. Those tools appear in the box at the top of the window, which then says **Model / Tool:** instead of **Model:**. Each one is listed as the server's name, a dash and the tool's name, for example **plugableiq - ask**, below the models.
+- Choose **Analyze a file** to browse your computer. Use **+** to attach more documents or a folder.
+- Choose **Sources → Open SQLite file** for a local database. Check the database name and available tables. **Test and connect database** makes the whole file available for queries. If the database component is missing, the app offers to install it first.
+- Choose **Sources → Connect a database** to configure other databases. Use a read-only database account. The app limits the SQL it accepts, and your database controls what it can actually read.
+- Choose **Sources → Server URL** for a remote MCP server. Enter its name and HTTPS address. The guided form supports servers that do not need interactive sign-in.
+- Choose **Local program** to run a trusted MCP program or **Import JSON** to review a single server definition. Leave passwords and tokens out of the form. **Review connection** previews a command. **Test connection** runs it on your computer, which can install software or change files even before you save.
+- Review the available tools. Choose **Save and connect**. Use **Manage tools** to change or disable a connection.
 
-1. Open the box at the top and choose a tool, for example **plugableiq - ask**.
-2. Type your message and send it. Your words go to the tool exactly as typed, and the tool's reply appears as the answer. No AI model on your computer reads or rewrites either one, so this works even while the model is still downloading or could not start.
-3. Each message is a separate request: the tool does not see your earlier messages. The conversation is saved and reopens like any other.
-4. If the tool does not answer in time or reports an error, the message says so and offers **Retry**. How long the app waits is set per server in **Settings > Tools**.
-5. To go back to the model, choose a model in the same box. The app remembers your last choice.
+Use **+ → Attach Database** or **+ → Attach Tool** to select a table or tool. Check the tool result before relying on an answer. A remote tool can receive your question and data included in the request.
 
-Tools that need more than one piece of text, or something other than text, are not listed.
+## 4b. Ask a tool directly
+
+**Not yet tested on an installed release.** Tools that accept one text input appear in **Tools** beside the model selector. A direct message goes to the selected service without local model processing. It can work while your model downloads. Each message is independent.
+
+To switch back, choose **Use local model** in **Tools**. The app remembers the last destination. If a tool times out, check whether it already performed the action before choosing **Retry**.
+
+## 4c. Return to a conversation
+
+**Preview features under test.** Search by title or preview in **Search chats**. In an open chat choose **Archive chat** to hide it from the main list. Open **Archived** and choose **Unarchive chat** to restore it. Permanent deletion cannot be undone.
+
+**Edit in new chat**, **Regenerate** and **Branch here** prepare a new conversation. Review the draft and destination before pressing Send. The original stays in history. **Export Markdown** saves the visible conversation. For a query result, select a column heading to sort and choose **Export CSV** to save the displayed rows.
+
+**Temporary chat** excludes the conversation from saved chat history and search. It does not erase files, connected services' records, operating system logs or exported copies. Ordinary unsent text is stored locally.
+
+**Settings → Advanced** controls the theme and developer mode. Developer mode exposes prompts and reasoning that can contain private information.
 
 ## 5. Ask questions about the demo database
 
@@ -113,5 +128,5 @@ where the numbers come from.
 ## 7. What is not supported or not yet tested
 
 - Older NVIDIA cards (Tesla T4, RTX 20-series and earlier) are not supported.
-- Linux packages and the macOS disk image are built and signed in CI but have not been run on a real machine. Until Apple notarization is set up, macOS asks you to confirm the first open (right-click, *Open*).
+- Linux preview packages and the macOS disk image are built and signed in CI but have not been run on a real machine. Until Apple notarization is set up, macOS asks you to confirm the first open (right-click, *Open*).
 - Consumer RTX cards have not been tested; the checks above ran on an NVIDIA A10G.

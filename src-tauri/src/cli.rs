@@ -179,6 +179,10 @@ pub struct CliArgs {
     /// network), so a screenshot needs no input.
     #[arg(long, value_name = "TAB", env = "PLUGABLE_OPEN_SETTINGS")]
     pub open_settings: Option<String>,
+    #[arg(long, env = "PLUGABLE_DEVELOPER_MODE", num_args = 0..=1, default_missing_value = "true")]
+    pub developer_mode: Option<bool>,
+    #[arg(long, env = "PLUGABLE_THEME", value_parser = ["light","dark","system"])]
+    pub theme: Option<String>,
     /// Preselect this tool, "<server> - <tool>", in the Model / Tool drop-down at launch (not saved).
     #[arg(long, value_name = "SERVER - TOOL", env = "PLUGABLE_SELECT_TOOL")]
     pub select_tool: Option<String>,
@@ -282,7 +286,7 @@ pub fn parse_prompts_json(text: &str) -> Result<Vec<String>, String> {
 }
 
 /// The Settings tabs `--open-settings` can name (the ids of `settings-store.ts`'s `activeTab`).
-pub const SETTINGS_TAB_NAMES: [&str; 9] = ["models", "databases", "builtins", "tools", "system-prompt", "interfaces", "schemas", "files", "network"];
+pub const SETTINGS_TAB_NAMES: [&str; 11] = ["sources", "advanced", "models", "databases", "builtins", "tools", "system-prompt", "interfaces", "schemas", "files", "network"];
 
 /// The tab id a `--open-settings` value names: case and `_`/space are forgiven, anything else is `None`.
 pub fn normalize_settings_tab(raw: &str) -> Option<&'static str> {
@@ -703,6 +707,8 @@ pub fn apply_cli_overrides(args: &CliArgs, settings: &mut AppSettings) -> Launch
         table_files,
         direct_tool,
         open_settings,
+        developer_mode: args.developer_mode,
+        theme: args.theme.clone(),
         select_tool,
     }
 }

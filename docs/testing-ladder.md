@@ -165,3 +165,28 @@ The app sets damaged GPU components aside and switches GPU acceleration off on i
 | `--repair-engine` / `PLUGABLE_REPAIR_ENGINE=1` | what Settings > Models > Repair engine does, before start-up |
 
 Values of `PLUGABLE_CHAT_TEST_FAULT` combine with commas. A real check on the GPU box: after a successful chat turn truncate a file in `ep\webgpu-ep\`, kill the app, relaunch: the folder is renamed to `ep.quarantine-<unix time>` and Core downloads it again. Two `taskkill /f` in a row switch GPU acceleration off (`engine-health.json` in the config folder, `gpu_off`). Windows names the faulting module in the Application log and the app reads it with `wevtutil` at launch; a fast-fail crash (0xc0000409) skips in-process handlers, so there is no in-process hook.
+
+## Desktop conversation checks for 1.0
+
+Run the packaged app on each target with the model ID reported by that installation. Use only a test machine. The commands use a new application profile, keep generated files in a private temporary folder and share the Foundry model cache. They drive the launch prompt path, so they do not establish that the native controls work.
+
+~~~sh
+node scripts/ci/desktop-journeys.mjs "$APP_EXECUTABLE" smoke "$MODEL_ID"
+node scripts/ci/desktop-journeys.mjs "$APP_EXECUTABLE" continuity "$MODEL_ID"
+node scripts/ci/desktop-journeys.mjs "$APP_EXECUTABLE" quality "$MODEL_ID"
+npm run test:e2e -- --repeat-each=3 --retries=0
+~~~
+
+The runner prints the location of the report, the executable SHA-256, architecture, model and failed expectations. The continuity run requires ten correct replies in the same conversation. The quality run requires at least 48 of 50 strict answers in independent conversations, all turns completed and no tool calls. These are synthetic questions about arithmetic, extraction and following instructions. Use the existing Chicago and MCP scenarios separately to evaluate tool use. Keep the raw reply file local.
+
+| Journey | Local automated evidence | Additional release requirement |
+|---|---|---|
+| SETUP-01 to SETUP-03 | Browser setup, developer mode and temporary overrides | Fresh install, interrupted download, startup and fallback on both platforms |
+| MCP-01 and MCP-02 | Browser command review, discovery, errors and save order | Real service authentication, approvals and recovery from network interruption |
+| DB-01 | Browser selection and native SQLite file checks | Actual packaged Toolbox reads the selected file and answers with a verifiable result |
+| CHAT-01 and CHAT-02 | Draft isolation, temporary chat, regeneration and export | Confirm persistence after an installed upgrade and recovery from a cancelled turn |
+| Desktop smoke, continuity and quality | Real model reply records | Run against each release candidate and review failures |
+| Chicago | Existing Windows GPU harness | Seven correct results with screenshots read |
+| Release review | Existing clean-host and GPU evidence | Native UI checks, two-hour endurance per platform, usability sessions and independent signing review |
+
+A passing browser suite does not cover the installed release. Keep the release blocked if any required result is missing.

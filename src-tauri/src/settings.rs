@@ -577,7 +577,7 @@ pub struct CachedColumnSchema {
 }
 
 /// Configuration for a single MCP server
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct McpServerConfig {
     pub id: String,
     pub name: String,

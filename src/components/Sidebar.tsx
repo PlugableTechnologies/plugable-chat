@@ -2,7 +2,6 @@ import { useChatStore } from '../store/chat-store';
 import { useSettingsStore } from '../store/settings-store';
 import { useEffect, useState, useRef } from 'react';
 import { MoreHorizontal, Pin, Trash, Edit, MessageSquare, Plus, Search, Loader2, Settings } from 'lucide-react';
-import { invoke } from '@tauri-apps/api/core';
 import { isChatRunning, stashStreamingOnLeave } from '../store/chat/streaming-buffer';
 
 type SidebarProps = {
@@ -178,17 +177,24 @@ export function Sidebar({ className = "" }: SidebarProps) {
         setEditingId(null);
     };
 
-    const handleDelete = async (id: string) => {
-        await invoke('log_to_terminal', { message: `[Sidebar] Delete button clicked for chat: ${id}` });
-        
-        // Skip confirm dialog - it may not work well in Tauri webview
-        await invoke('log_to_terminal', { message: `[Sidebar] Calling deleteChat...` });
+    const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+    const [search, setSearch] = useState('');
+    const [showArchive, setShowArchive] = useState(false);
+    const [archive, setArchive] = useState<string[]>(() => {
         try {
-            await deleteChat(id);
-            await invoke('log_to_terminal', { message: '[Sidebar] deleteChat completed successfully' });
-        } catch (err) {
-            await invoke('log_to_terminal', { message: `[Sidebar] deleteChat ERROR: ${err}` });
-        }
+            const value = JSON.parse(localStorage.getItem('archivedChats') || '[]');
+            return Array.isArray(value) ? value : [];
+        } catch { return []; }
+    });
+    const toggleArchive = (id: string) => {
+        const next = archive.includes(id) ? archive.filter(key => key !== id) : [...archive, id];
+        localStorage.setItem('archivedChats', JSON.stringify(next));
+        setArchive(next);
+        setMenuOpenId(null);
+    };
+    const handleDelete = async (id: string) => {
+        setPendingDelete(id);
+        setMenuOpenId(null);
     };
 
     const handleStartEdit = (id: string, title: string) => {
@@ -199,7 +205,9 @@ export function Sidebar({ className = "" }: SidebarProps) {
     // Use relevance results if available (user is typing), otherwise use normal history
     const isShowingRelevance =
         relevanceResults !== null && chatInputValue.trim().length >= 3;
-    const displayChats = isShowingRelevance ? relevanceResults : history;
+    const displayChats = (isShowingRelevance && !search && !showArchive ? relevanceResults : history)
+        .filter(c => archive.includes(c.id) === showArchive &&
+            (c.title + ' ' + c.preview).toLowerCase().includes(search.trim().toLowerCase()));
     
     const pinnedChats = displayChats.filter(c => c.pinned);
     const recentChats = displayChats.filter(c => !c.pinned);
@@ -220,7 +228,6 @@ export function Sidebar({ className = "" }: SidebarProps) {
                         store.setCurrentChatId(null);
                         useChatStore.setState({
                             chatMessages: [],
-                            chatInputValue: '',
                         });
                     }}
                     className="sidebar-new-chat-button inline-flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors px-3 py-1.5 rounded-full group text-xs font-semibold uppercase tracking-wide self-start"
@@ -230,6 +237,26 @@ export function Sidebar({ className = "" }: SidebarProps) {
                     <span>New Chat</span>
                 </button>
 
+                <button className="sidebar-temporary-button text-xs block px-3 pb-4" disabled={assistantStreamingActive || !!streamingChatId}
+                    onClick={() => {
+                        const store = useChatStore.getState();
+                        store.setCurrentChatId(null);
+                        useChatStore.setState({ currentChatId: 'temporary-' + crypto.randomUUID(), chatMessages: [], chatInputValue: '' });
+                    }}>Temporary chat</button>
+                <input type="search" className="sidebar-search w-full rounded-lg px-3 py-2 mb-2 bg-white" aria-label="Search chats" placeholder="Search chats" value={search} onChange={e => setSearch(e.target.value)} />
+                <button className="sidebar-archive mb-4 text-xs" onClick={() => setShowArchive(!showArchive)}>{showArchive ? 'Back to chats' : 'Archived (' + archive.length + ')'}</button>
+                {currentChatId && !currentChatId.startsWith("temporary-") && <button className="ml-3 text-xs" onClick={() => toggleArchive(currentChatId)}>{archive.includes(currentChatId) ? 'Unarchive chat' : 'Archive chat'}</button>}
+                {pendingDelete && <div role="alert" className="mb-3 bg-white rounded-lg p-3">
+                    Delete {history.find(c => c.id === pendingDelete)?.title || 'this chat'} permanently?
+                    <div className="flex gap-3 mt-2">
+                        <button onClick={() => setPendingDelete(null)}>Cancel</button>
+                        <button className="text-red-700" onClick={() => {
+                            void deleteChat(pendingDelete);
+                            if (archive.includes(pendingDelete)) toggleArchive(pendingDelete);
+                            setPendingDelete(null);
+                        }}>Delete permanently</button>
+                    </div>
+                </div>}
                 {/* Pinned Section */}
                 {pinnedChats.length > 0 && (
                     <div className="sidebar-pinned-section" style={{ paddingBottom: '24px' }}>
@@ -306,6 +333,8 @@ export function Sidebar({ className = "" }: SidebarProps) {
 
             {/* Bottom Actions */}
             <div className="sidebar-footer p-3 border-t border-gray-300">
+                <button className="sidebar-sources-button w-full text-left rounded-lg hover:bg-gray-200 px-3 py-2 text-sm"
+                    onClick={() => { const store = useSettingsStore.getState(); store.setActiveTab('sources'); store.openSettings(); }}>Sources</button>
                 <button
                     onClick={() => useSettingsStore.getState().openSettings()}
                     className="sidebar-settings-button flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-200 rounded-lg transition-colors"

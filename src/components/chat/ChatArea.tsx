@@ -1,3 +1,5 @@
+import { readDraft, writeDraft } from '../../store/chat/drafts';
+import { useDisplay } from '../../store/display';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import {
     useChatStore,
@@ -10,11 +12,11 @@ import { useSettingsStore } from '../../store/settings-store';
 import { chatModelNotice } from '../../store/chat/model-switch';
 import { StatusBar, StreamingWarningBar, ModelStateBar, StartupStateBar, SearchUnavailableChip } from '../StatusBar';
 import { invoke } from '../../lib/api';
-import { hasOnlyThinkContent, hasOnlyToolCallContent } from '../../lib/response-parser';
+import { getVisibleContent, hasOnlyThinkContent, hasOnlyToolCallContent } from '../../lib/response-parser';
 
 // Helper to log to backend terminal for debugging
 const logToBackend = (message: string) => {
-    invoke('log_to_terminal', { message }).catch(() => {});
+    if (useDisplay.getState().developer) invoke('log_to_terminal', { message }).catch(() => {});
 };
 
 // Sub-components
@@ -69,6 +71,7 @@ export function ChatArea() {
     const { settings, openSettings, setActiveTab } = useSettingsStore();
 
     // Check if streaming is active in a different chat (input should be blocked)
+    const temporary = currentChatId?.startsWith('temporary-') ?? false;
     const isStreamingInOtherChat = streamingChatId !== null && streamingChatId !== currentChatId;
     
     // A tool chosen in the model drop-down is called directly, so the local model's state does not matter to it.
@@ -173,12 +176,12 @@ export function ChatArea() {
 
     // Trigger relevance search as user types (debounced in store)
     useEffect(() => {
-        if (chatInputValue.trim().length >= 3) {
+        if (!temporary && chatInputValue.trim().length >= 3) {
             triggerRelevanceSearch(chatInputValue);
         } else {
             clearRelevanceSearch();
         }
-    }, [chatInputValue, triggerRelevanceSearch, clearRelevanceSearch]);
+    }, [temporary, chatInputValue, triggerRelevanceSearch, clearRelevanceSearch]);
 
     // Tabular file extensions that should be routed to Python analysis
     const TABULAR_EXTENSIONS = ['csv', 'tsv', 'xls', 'xlsx', 'xlsm', 'xlsb', 'ods'];
@@ -187,11 +190,8 @@ export function ChatArea() {
     const handleAttachFiles = async () => {
         try {
             const { open } = await import('@tauri-apps/plugin-dialog');
-            // Get default directory from backend (test-data for development)
-            const defaultPath = await invoke<string | null>('get_test_data_directory');
             const selected = await open({
                 multiple: true,
-                defaultPath: defaultPath || undefined,
                 filters: [{
                     name: 'Documents',
                     extensions: ['txt', 'csv', 'tsv', 'md', 'json', 'pdf', 'docx', 'xls', 'xlsx']
@@ -248,12 +248,9 @@ export function ChatArea() {
     const handleAttachFolder = async () => {
         try {
             const { open } = await import('@tauri-apps/plugin-dialog');
-            // Get default directory from backend (test-data for development)
-            const defaultPath = await invoke<string | null>('get_test_data_directory');
             const selected = await open({
                 directory: true,
                 multiple: false,
-                defaultPath: defaultPath || undefined
             });
             if (selected && typeof selected === 'string') {
                 await addAttachment(selected);
@@ -286,14 +283,48 @@ export function ChatArea() {
         clearAttachedTools();
     };
 
+    const [branch, setBranch] = useState<{ source: string; end: number } | null>(null);
+    const [copyStatus, setCopyStatus] = useState('');
+    useEffect(() => { setBranch(null); setCopyStatus(''); }, [currentChatId]);
+    const beginBranch = (end: number, question: string) => {
+        if (!currentChatId) return;
+        setBranch({ source: currentChatId, end });
+        useChatStore.setState({ chatInputValue: question });
+        textareaRef.current?.focus();
+    };
+    const visible = (m: typeof chatMessages[number]) => m.role === 'assistant' ? getVisibleContent(m.content) : m.content;
+    const markdown = () => chatMessages.filter(m => !isToolResultMessage(m) && ['user','assistant'].includes(m.role))
+        .map(m => {
+            const files = m.ragChunks?.map(c => (c.source_file.split(/[\\/]/).pop() || 'File') + ' · passage ' + (c.chunk_index + 1)) ?? [];
+            const tools = m.toolCalls?.map(t => t.server + ' / ' + t.tool) ?? [];
+            const sources = [...new Set([...files, ...tools])];
+            return '## ' + (m.role === 'user' ? 'You' : 'Assistant') + '\n\n' + visible(m)
+                + (sources.length ? '\n\nSources · ' + sources.join(', ') : '');
+        }).join('\n\n');
+    const exportMarkdown = async () => {
+        try {
+            const saved = await invoke<boolean>('export_chat_content', { format: 'md', content: markdown() });
+            setCopyStatus(saved ? 'Saved' : '');
+        } catch (e) { setCopyStatus(String(e)); }
+    };
+    const copy = async (text: string) => {
+        try { await navigator.clipboard.writeText(text); setCopyStatus('Copied'); }
+        catch { setCopyStatus('Could not copy. Select the text and copy it manually.'); }
+    };
     const handleSend = async () => {
         const text = chatInputValue;
         if (!text.trim()) return;
         const trimmedText = text.trim();
 
         const storeState = useChatStore.getState();
-        const isNewChat = !currentChatId;
-        const chatId = isNewChat ? generateClientChatIdentifier() : currentChatId!;
+        const fork = branch?.source === currentChatId ? branch : null;
+        const context = fork ? chatMessages.slice(0, fork.end) : chatMessages;
+        const isNewChat = !currentChatId || !!fork;
+        if (fork) {
+            useChatStore.setState({ chatMessages: context });
+            setBranch(null);
+        } else writeDraft(currentChatId, '');
+        const chatId = isNewChat ? (temporary ? 'temporary-' : '') + generateClientChatIdentifier() : currentChatId!;
         if (isNewChat) {
             storeState.setCurrentChatId(chatId);
             if (storeState.currentModel === 'Loading...' && !activeDirectTool) {
@@ -368,7 +399,7 @@ export function ChatArea() {
                     chatId,
                     title: isNewChat ? derivedTitle : undefined,
                     message: text,
-                    history: buildChatHistory(chatMessages),
+                    history: buildChatHistory(context),
                     serverId: activeDirectTool.server_id,
                     toolName: activeDirectTool.tool_name,
                 });
@@ -424,7 +455,7 @@ export function ChatArea() {
             // Fetch the exact system prompt that will be sent for this turn
             let systemPromptPreview: string | null = null;
             try {
-                systemPromptPreview = await invoke<string>('get_system_prompt_preview', {
+                if (useDisplay.getState().developer) systemPromptPreview = await invoke<string>('get_system_prompt_preview', {
                     userPrompt: messageToSend,
                     attachedFiles: storeState.ragIndexedFiles,
                     attachedTables: storeState.attachedDatabaseTables.map(t => ({
@@ -451,7 +482,7 @@ export function ChatArea() {
                 });
             }
 
-            const history = buildChatHistory(chatMessages);
+            const history = buildChatHistory(context);
             // Call backend - streaming will trigger events
             // Frontend is source of truth for model selection
             logToBackend(`[FRONTEND] 📞 Calling backend chat command | chatId=${chatId.slice(0,8)} | historyLen=${history.length}`);
@@ -517,7 +548,7 @@ export function ChatArea() {
     }, [retryRequestId, chatInputValue, assistantStreamingActive]);
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
+        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !assistantStreamingActive) {
             e.preventDefault();
             handleSend();
         }
@@ -538,16 +569,25 @@ export function ChatArea() {
             {/* Warning when streaming in another chat */}
             <StreamingWarningBar />
 
+            {temporary && <p role="status" className="text-center text-sm bg-blue-50 p-2">Temporary chat · Excluded from chat history and search. Connected services can still receive data.</p>}
+            {activeDirectTool && <p className="text-center text-sm p-2 bg-amber-50">Messages go directly to {activeDirectTool.label}. The local model will not read them.</p>}
             {/* Scrollable Messages Area - takes all remaining space */}
             <div ref={scrollContainerRef} onScroll={handleScroll} className="chat-scroll-region flex-1 min-h-0 w-full overflow-y-auto flex flex-col px-4 sm:px-6 pt-6 pb-6">
                 {chatMessages.length === 0 ? (
                     <div className="chat-empty-state flex-1 flex flex-col items-center justify-center px-6">
                         <div className="chat-empty-copy mb-8 text-center">
                             <h1 className="chat-empty-title text-2xl font-bold text-gray-900">
-                                {isConnecting ? "Wait, Loading Local Models ..." : 
+                                {isConnecting ? "Setting up local AI…" :
                                  isModelBlocking ? getModelStateMessage(modelState) :
-                                 "How can I help you today?"}
+                                 "How can I help?"}
                             </h1>
+                            <div className="chat-starters mt-6 flex flex-wrap justify-center gap-2 text-sm">
+                                <button className="rounded-xl border px-4 py-3" onClick={() => textareaRef.current?.focus()}>Ask a question</button>
+                                <button className="rounded-xl border px-4 py-3" disabled={filesDisabled} onClick={handleAttachFiles}>Analyze a file</button>
+                                <button className="rounded-xl border px-4 py-3" onClick={() => { setActiveTab('sources'); openSettings(); }}>Connect data</button>
+                                <button className="rounded-xl border px-4 py-3" onClick={() => { setActiveTab('databases'); openSettings(); }}>Try sample data</button>
+                            </div>
+                            {isModelBlocking && <p className="mt-4 text-sm">You can draft a question or connect data while the model loads.</p>}
                         </div>
                     </div>
                 ) : (
@@ -589,6 +629,16 @@ export function ChatArea() {
                                                 <div className="whitespace-pre-wrap">{m.content}</div>
                                             )}
                                         </div>
+                                        {!isToolResultMessage(m) && (m.role === 'user' || m.role === 'assistant') && !assistantStreamingActive && currentChatId &&
+                                            <div className="chat-message-actions flex flex-wrap gap-3 text-xs text-gray-600 py-1">
+                                                {visible(m) && <button onClick={() => copy(visible(m))}>Copy</button>}
+                                                {m.role === 'user' && <button onClick={() => beginBranch(idx, m.content)}>Edit in new chat</button>}
+                                                {m.role === 'assistant' && <>
+                                                    <button onClick={() => beginBranch(idx + 1, '')}>Branch here</button>
+                                                    {idx > 0 && chatMessages[idx - 1].role === 'user' && !isToolResultMessage(chatMessages[idx - 1]) &&
+                                                        <button onClick={() => beginBranch(idx - 1, chatMessages[idx - 1].content)}>Regenerate</button>}
+                                                </>}
+                                            </div>}
                                     </div>
                                 </div>
                             );
@@ -674,6 +724,10 @@ export function ChatArea() {
                 );
             })()}
 
+            {(filesDisabled || dbDisabled) && <p className="text-center text-sm">
+                {filesDisabled ? 'Remove tables to attach documents.' : 'Remove documents to attach tables.'}
+                <button className="ml-2 underline" onClick={() => filesDisabled ? clearAttachedTables() : clearRagContext()}>Remove and switch</button>
+            </p>}
             {/* Fixed Input Area at Bottom */}
             <div className="chat-input-section flex-shrink-0 mt-1 pb-4">
                 {/* Attachment Pills */}
@@ -699,11 +753,20 @@ export function ChatArea() {
                         onRemove={removeTabularFile}
                     />
                 </div>
+                {chatMessages.length > 0 && <div className="chat-transcript-actions flex flex-wrap gap-3 justify-center text-xs mb-2">
+                    <button onClick={() => copy(markdown())}>Copy as Markdown</button>
+                    <button onClick={exportMarkdown}>Export Markdown</button>
+                    <button onClick={() => window.print()}>Print</button>
+                    <span role="status">{copyStatus}</span>
+                    {branch && <span>Send to start a new chat from this point. <button className="underline" onClick={() => {
+                        setBranch(null); useChatStore.setState({ chatInputValue: readDraft(currentChatId) });
+                    }}>Cancel</button></span>}
+                </div>}
                 <div className="chat-input-bar-row px-2 sm:px-6">
                     <InputBar
                         className=""
                         input={chatInputValue}
-                        setInput={setChatInputValue}
+                        setInput={branch ? value => useChatStore.setState({ chatInputValue: value }) : setChatInputValue}
                         handleSend={handleSend}
                         handleStop={stopActiveChatGeneration}
                         handleKeyDown={handleKeyDown}

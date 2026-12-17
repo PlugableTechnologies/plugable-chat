@@ -131,6 +131,9 @@ pub async fn run_direct_tool_turn(
     if let DirectToolEnd::Replied(text) = &end {
         history.push(chat_message("assistant", text));
     }
+    if chat_persistence::temporary(&request.chat_id) {
+        return DirectToolTurn { end, label, arguments, duration: started.elapsed(), saved: false };
+    }
     let embedding = chat_persistence::embed_text(embedding_model, chat_persistence::search_content(&history)).await;
     let saved = chat_persistence::save_chat(vector_tx, &request.chat_id, &request.title, &history, "", embedding).await;
     DirectToolTurn { end, label, arguments, duration: started.elapsed(), saved }

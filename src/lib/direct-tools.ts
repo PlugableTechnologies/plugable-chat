@@ -69,7 +69,7 @@ export function refFromLabel(label: string): DirectToolRef | null {
 }
 
 /** The Settings tabs a launch can open (same ids as settings-store's `activeTab`; src-tauri/src/cli.rs checks them first). */
-export const SETTINGS_TAB_IDS = ['models', 'databases', 'builtins', 'tools', 'system-prompt', 'interfaces', 'schemas', 'files', 'network'] as const;
+export const SETTINGS_TAB_IDS = ['models', 'databases', 'builtins', 'tools', 'system-prompt', 'interfaces', 'schemas', 'files', 'network', 'sources', 'advanced'] as const;
 export type SettingsTabId = (typeof SETTINGS_TAB_IDS)[number];
 
 export function asSettingsTab(raw: string | null | undefined): SettingsTabId | null {

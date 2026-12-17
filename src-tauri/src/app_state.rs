@@ -196,6 +196,8 @@ pub struct LaunchOverrides {
     pub direct_tool: Option<String>,
     /// Open Settings on this tab at launch (from --open-settings; already one of the tab ids)
     pub open_settings: Option<String>,
+    pub developer_mode: Option<bool>,
+    pub theme: Option<String>,
     /// Preselect this tool in the Model / Tool drop-down at launch (from --select-tool)
     pub select_tool: Option<String>,
 }

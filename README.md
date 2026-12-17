@@ -10,8 +10,8 @@ Open the [latest release](https://github.com/PlugableTechnologies/plugable-chat/
 |---|---|---|
 | Windows 10 or 11 (64-bit) | `plugable-chat_<version>_x64-setup.exe` | **Tested.** Signed by LEANCODE, INC. Install, update, repair and uninstall checked; chat checked on an NVIDIA A10G |
 | Windows, managed by IT | `plugable-chat_<version>_x64_en-US.msi` | **Tested**, same checks as the setup file |
-| Linux (any distribution) | `plugable-chat_<version>_amd64.AppImage` | Built and signed in CI; **not yet run-tested** |
-| Linux (Debian/Ubuntu, Fedora/RHEL) | `.deb` or `.rpm` | Built and signed in CI; **not yet run-tested** |
+| Linux preview (any distribution) | `plugable-chat_<version>_amd64.AppImage` | Built and signed in CI; **not yet run-tested** |
+| Linux preview (Debian/Ubuntu, Fedora/RHEL) | `.deb` or `.rpm` | Built and signed in CI; **not yet run-tested** |
 | macOS (Apple Silicon, M1 or later) | `plugable-chat_<version>_aarch64.dmg` | Built in CI and signed (ad hoc). **rc15's Mac file did not start; fixed in rc16**, and CI now launches the app and checks that its AI engine loads. A full chat on a Mac has been checked by hand only on one machine. Until Apple notarization is set up, macOS asks you to confirm the first open (right-click, *Open*) |
 
 While every release is still a pre-release, GitHub's "latest" link does not point at it: open the

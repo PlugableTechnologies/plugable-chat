@@ -1,3 +1,4 @@
+import { useDisplay } from '../../display';
 import type { StateCreator } from 'zustand';
 import { invoke } from '../../../lib/api';
 import type { 
@@ -359,7 +360,8 @@ export const createModelSlice: StateCreator<
     loadLaunchOverrides: async () => {
         if (get().launchOverridesLoaded) return;
         try {
-            const payload = await invoke<{ model?: string | null; initial_prompt?: string | null; queued_prompts?: string[] | null; same_chat?: boolean | null; direct_tool?: string | null; open_settings?: string | null; select_tool?: string | null }>('get_launch_overrides');
+            const payload = await invoke<{ developer_mode?: boolean; theme?: "light" | "dark" | "system"; model?: string | null; initial_prompt?: string | null; queued_prompts?: string[] | null; same_chat?: boolean | null; direct_tool?: string | null; open_settings?: string | null; select_tool?: string | null }>('get_launch_overrides');
+            useDisplay.getState().applyLaunch(payload ?? {});
             set({
                 launchOverridesLoaded: true,
                 launchModelOverride: payload?.model ?? null,

@@ -1,3 +1,4 @@
+import { readDraft, writeDraft } from '../drafts';
 import type { StateCreator } from 'zustand';
 import type { Message } from '../types';
 
@@ -18,7 +19,10 @@ export const createMessageSlice: StateCreator<
     chatMessages: [],
     appendChatMessage: (msg) =>
         set((state) => ({ chatMessages: [...state.chatMessages, msg] })),
-    chatInputValue: '',
-    setChatInputValue: (chatInputValue) => set({ chatInputValue }),
+    chatInputValue: readDraft(null),
+    setChatInputValue: (chatInputValue) => set(state => {
+        writeDraft((state as MessageSlice & { currentChatId: string | null }).currentChatId, chatInputValue);
+        return { chatInputValue };
+    }),
     chatGenerationCounter: 0,
 });

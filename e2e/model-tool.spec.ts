@@ -21,7 +21,7 @@ const noInputs = { name: 'status', description: 'Status.', inputSchema: { type: 
 
 const plugableiq: ConnectedServerFixture = { server_id: 'iq-box', server_name: 'plugableiq', tools: [ask, twoFieldSearch, countOnly, noInputs] };
 
-const select = (page: Page) => page.getByTestId('model-tool-select');
+const select = (page: Page) => page.getByTestId('direct-tool-select');
 const label = (page: Page) => page.locator('.app-model-label');
 const sendButton = (page: Page) => page.getByTestId('chat-send-button');
 const input = (page: Page) => page.getByTestId('chat-input-textarea');
@@ -30,18 +30,18 @@ async function chooseTool(page: Page, text: string) {
     await select(page).selectOption({ label: text });
 }
 
-test.describe('the model drop-down offers MCP tools', () => {
-    test('with no server connected it says Model: and offers no tool; a server that connects turns it into Model / Tool:', async ({ page }) => {
+test.describe('the direct tool selector', () => {
+    test('connecting a server adds a separate Tools selector', async ({ page }) => {
         await openApp(page);
         await expect(label(page)).toHaveText('Model:');
         await expect(page.getByRole('option', { name: 'plugableiq - ask' })).toHaveCount(0);
 
         await setConnectedServers(page, [plugableiq]);
-        await expect(label(page)).toHaveText('Model / Tool:');
+        await expect(label(page)).toHaveText('Model:');
         await expect(page.getByRole('option', { name: 'plugableiq - ask', exact: true })).toHaveCount(1);
-        // The model is still there, ahead of the tools.
+        await expect(page.getByTestId('model-tool-select').locator('option')).toHaveCount(1);
         const options = await select(page).locator('option').allTextContents();
-        expect(options.map((o) => o.replace(' ✓', ''))).toEqual(['qwen3.5-4b', 'plugableiq - ask']);
+        expect(options.map((o) => o.replace(' ✓', ''))).toEqual(['Use local model', 'plugableiq - ask']);
     });
 
     test('a tool with two fields, a non-text field or no fields is not offered', async ({ page }) => {
@@ -59,8 +59,9 @@ test.describe('the model drop-down offers MCP tools', () => {
             directToolBehavior: { ask: { reply: 'Orders last week: 6,992. Sources: orders table. Confidence: high.' } },
         });
         // No model is usable here: the box says so and the text box is shut.
-        await expect(input(page)).toBeDisabled();
-        await expect(label(page)).toHaveText('Model / Tool:');
+        await expect(input(page)).toBeEditable();
+        await expect(sendButton(page)).toBeDisabled();
+        await expect(label(page)).toHaveText('Model:');
 
         await chooseTool(page, 'plugableiq - ask');
         await expect(input(page)).toBeEnabled();
@@ -83,7 +84,7 @@ test.describe('the model drop-down offers MCP tools', () => {
         await sendButton(page).click();
         await expect(page.getByText('tool says hi')).toBeVisible();
 
-        await select(page).selectOption('qwen3.5-4b');
+        await select(page).selectOption('');
         await expect.poll(async () => (await callsTo(page, 'set_selected_direct_tool')).map((c) => (c.args as { tool: unknown }).tool)).toEqual([
             { server_id: 'iq-box', tool_name: 'ask' },
             null,
@@ -98,7 +99,7 @@ test.describe('the model drop-down offers MCP tools', () => {
     test('the choice is remembered: a tool saved from the last launch is selected once its server is connected', async ({ page }) => {
         await openApp(page, { selectedDirectTool: { server_id: 'iq-box', tool_name: 'ask' } });
         // Not connected yet: the model is shown.
-        await expect(select(page)).not.toHaveValue(/^tool:/);
+        await expect(select(page)).toHaveCount(0);
         await setConnectedServers(page, [plugableiq]);
         await expect(select(page).locator('option:checked')).toHaveText('plugableiq - ask');
     });

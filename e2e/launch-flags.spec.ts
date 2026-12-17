@@ -7,7 +7,7 @@ import { callsTo, openApp, setConnectedServers, type ConnectedServerFixture } fr
 
 const ask = { name: 'ask', description: 'Ask.', inputSchema: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] } };
 const plugableiq: ConnectedServerFixture = { server_id: 'iq-box', server_name: 'plugableiq', tools: [ask] };
-const select = (page: import('@playwright/test').Page) => page.getByTestId('model-tool-select');
+const select = (page: import('@playwright/test').Page) => page.getByTestId('direct-tool-select');
 
 test.describe('--direct-tool', () => {
     test('the launch prompt goes to the tool, not the model, even when no model loads', async ({ page }) => {
@@ -88,7 +88,7 @@ test.describe('--select-tool', () => {
 
     test('a server that connects later is selected once it appears', async ({ page }) => {
         await openApp(page, { launchOverrides: { select_tool: 'plugableiq - ask' } });
-        await expect(select(page).locator('option:checked')).not.toHaveText(/plugableiq - ask/);
+        await expect(select(page)).toHaveCount(0);
         await setConnectedServers(page, [plugableiq]);
         await expect(select(page).locator('option:checked')).toHaveText(/plugableiq - ask/);
     });

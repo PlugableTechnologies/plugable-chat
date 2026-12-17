@@ -1,6 +1,7 @@
 import { useState, type RefObject, type KeyboardEvent } from 'react';
 import { AttachmentMenu } from '../attachments';
 
+import { useSettingsStore } from '../../../store/settings-store';
 interface InputBarProps {
     className?: string;
     input: string;
@@ -91,17 +92,21 @@ export const InputBar = ({
                         Clear
                     </button>
                 )}
+                <button type="button" className="chat-sources-button text-sm text-blue-700" onClick={() => {
+                    const store = useSettingsStore.getState();
+                    store.setActiveTab('sources');
+                    store.openSettings();
+                }}>Sources</button>
                 <textarea
                     data-testid="chat-input-textarea"
                     ref={textareaRef}
-                    className={`chat-input-textarea flex-1 bg-transparent text-gray-700 resize-none focus:outline-none focus:ring-0 focus:border-none max-h-[200px] overflow-y-auto placeholder:text-gray-400 font-normal text-[15px] leading-6 border-none py-1 ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    className={`chat-input-textarea min-w-0 flex-1 bg-transparent text-gray-700 resize-none focus:outline-none focus:ring-0 focus:border-none max-h-[200px] overflow-y-auto placeholder:text-gray-400 font-normal text-[15px] leading-6 border-none py-1 ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
                     rows={1}
                     value={input}
-                    onChange={(e) => !disabled && setInput(e.target.value)}
+                    onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => !disabled && handleKeyDown(e)}
                     placeholder={disabled ? (disabledPlaceholder ?? "Not available right now...") : hasAttachments ? "Ask about your documents..." : "Ask anything"}
                     style={{ height: 'auto', minHeight: '32px' }}
-                    disabled={disabled}
                 />
                 {isLoading && !disabled ? (
                     <button

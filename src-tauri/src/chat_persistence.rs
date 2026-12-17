@@ -91,6 +91,11 @@ pub fn build_upsert(
     }
 }
 
+/// Reserved namespace shared with the composer so every save path, including close, agrees.
+pub fn temporary(id: &str) -> bool {
+    id.starts_with("temporary-")
+}
+
 /// Save a chat and wait until the write has finished. Returns whether it succeeded.
 pub async fn save_chat(
     vector_tx: &mpsc::Sender<VectorMsg>,
@@ -100,6 +105,7 @@ pub async fn save_chat(
     model: &str,
     embedding: Option<Vec<f32>>,
 ) -> bool {
+    if temporary(chat_id) { return true; }
     let (tx, rx) = oneshot::channel();
     if vector_tx
         .send(build_upsert(chat_id, title, history, model, embedding, Some(tx)))
@@ -224,6 +230,7 @@ fn inflight() -> &'static Mutex<HashMap<String, InflightChat>> {
 }
 
 pub fn track_inflight(chat_id: &str, title: &str, model: &str, history: &[ChatMessage]) {
+    if temporary(chat_id) { return; }
     if let Ok(mut map) = inflight().lock() {
         map.insert(
             chat_id.to_string(),
@@ -266,6 +273,16 @@ pub async fn flush_inflight(vector_tx: &mpsc::Sender<VectorMsg>, timeout: std::t
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn temporary_chats_do_not_enter_history_or_close_queue() {
+        let (tx, mut rx) = mpsc::channel(1);
+        let id = "temporary-test";
+        track_inflight(id, "private", "model", &[]);
+        assert!(!inflight().lock().unwrap().contains_key(id));
+        assert!(save_chat(&tx, id, "private", &[], "model", None).await);
+        assert!(rx.try_recv().is_err());
+    }
+
     use std::sync::{Arc as TestArc, Mutex as TestMutex};
 
     #[tokio::test]

@@ -36,3 +36,87 @@ pub async fn install_toolbox(app_handle: AppHandle) -> Result<String, String> {
         .await
         .map(|p| p.to_string_lossy().to_string())
 }
+
+#[derive(Serialize)]
+pub struct SqlitePreview {
+    name: String,
+    tables: Vec<String>,
+    args: Vec<String>,
+}
+
+fn preview_sqlite(path: &std::path::Path, folder: &std::path::Path) -> Result<SqlitePreview, String> {
+    let connection = rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| format!("Cannot open the selected database: {e}"))?;
+    let mut stmt = connection.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name")
+        .map_err(|_| "Choose a readable, unencrypted SQLite database.")?;
+    let tables = stmt.query_map([], |row| row.get::<_, String>(0)).map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>,_>>().map_err(|e| e.to_string())?;
+    if tables.is_empty() {
+        return Err("No tables found. Choose a database containing at least one table.".into());
+    }
+    let mut uri = reqwest::Url::from_file_path(path).map_err(|_| "Choose a local database file.")?;
+    if uri.host().is_some() {
+        return Err("Choose a local database file.".into());
+    }
+    uri.set_query(Some("mode=ro"));
+    // JSON quoting is valid YAML and keeps user-controlled filenames out of the template.
+    let database = serde_json::to_string(uri.as_str()).map_err(|e| e.to_string())?;
+    let yaml = format!(r#"sources:
+  local:
+    kind: sqlite
+    database: {database}
+tools:
+  sqlite-sql:
+    kind: sqlite-sql
+    source: local
+    description: Read from a local SQLite database
+    statement: "{{{{.sql}}}}"
+    templateParameters:
+      - name: sql
+        type: string
+        description: Read-only query
+"#);
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let config = folder.join(format!("{}.yaml", uuid::Uuid::new_v4()));
+    std::fs::write(&config, yaml).map_err(|e| e.to_string())?;
+    Ok(SqlitePreview {
+        name: path.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+        tables,
+        args: vec!["--tools-file".into(), config.to_string_lossy().into_owned(), "--stdio".into()],
+    })
+}
+
+#[tauri::command]
+pub async fn choose_sqlite_source() -> Result<Option<SqlitePreview>, String> {
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .add_filter("SQLite database", &["db", "sqlite", "sqlite3"]).pick_file().await else {
+        return Ok(None);
+    };
+    let path = file.path().to_owned();
+    tokio::task::spawn_blocking(move || preview_sqlite(&path, &crate::paths::get_config_dir().join("sqlite-sources")))
+        .await.map_err(|e| e.to_string())?.map(Some)
+}
+
+#[cfg(test)]
+mod sqlite_tests {
+    use super::*;
+
+    #[test]
+    fn preview_requires_real_tables_and_the_generated_uri_cannot_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("book #1.db");
+        assert!(preview_sqlite(&path, dir.path()).is_err());
+        assert!(!path.exists());
+        let db = rusqlite::Connection::open(&path).unwrap();
+        assert!(preview_sqlite(&path, dir.path()).is_err());
+        db.execute("CREATE TABLE books (title TEXT)", []).unwrap();
+        drop(db);
+        let preview = preview_sqlite(&path, dir.path()).unwrap();
+        assert_eq!(preview.tables, vec!["books"]);
+        let yaml = std::fs::read_to_string(&preview.args[1]).unwrap();
+        let uri: String = serde_json::from_str(yaml.lines().find_map(|line| line.trim().strip_prefix("database: ")).unwrap()).unwrap();
+        let db = rusqlite::Connection::open(uri).unwrap();
+        assert_eq!(db.query_row("SELECT COUNT(*) FROM books", [], |r| r.get::<_,i32>(0)).unwrap(), 0);
+        assert!(db.execute("DROP TABLE books", []).is_err());
+    }
+}

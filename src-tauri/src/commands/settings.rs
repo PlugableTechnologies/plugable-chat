@@ -150,57 +150,40 @@ pub async fn update_mcp_server(
     enforce_python_name(&mut config);
     let saved_server_id = config.id.clone();
 
-    let all_configs_for_sync;
-    {
-        let mut guard = settings_state.settings.write().await;
-
-        if let Some(server) = guard.mcp_servers.iter_mut().find(|s| s.id == config.id) {
-            *server = config;
-            settings::save_settings(&guard).await?;
-            all_configs_for_sync = guard.get_all_mcp_configs();
-
-            // Refresh the SettingsStateMachine (Tier 1)
-            let mut sm_guard = settings_sm_state.machine.write().await;
-            sm_guard.refresh(&guard, &launch_config.tool_filter);
-        } else {
-            return Err(format!("Server with ID '{}' not found", config.id));
-        }
-    }
-
-    // Sync enabled servers after settings change
-    let (tx, rx) = oneshot::channel();
-    handles
-        .mcp_host_tx
-        .send(McpHostMsg::SyncEnabledServers {
-            configs: all_configs_for_sync,
-            respond_to: tx,
-        })
-        .await
-        .map_err(|e| e.to_string())?;
-
-    let results = rx.await.map_err(|_| "MCP Host actor died".to_string())?;
-    for (server_id, result) in &results {
-        match result {
-            Ok(()) => println!("[Settings] Server {} sync successful", server_id),
-            Err(e) => println!("[Settings] Server {} sync failed: {}", server_id, e),
-        }
-    }
-
-    // A server that would not start must not stay saved as enabled: the screen would show it on.
-    let failure = {
-        let mut guard = settings_state.settings.write().await;
-        let failure = turn_off_if_start_failed(&mut guard.mcp_servers, &saved_server_id, &results);
-        if failure.is_some() {
-            settings::save_settings(&guard).await?;
-            let mut sm_guard = settings_sm_state.machine.write().await;
-            sm_guard.refresh(&guard, &launch_config.tool_filter);
-        }
-        failure
+    let (original, configs) = {
+        let guard = settings_state.settings.read().await;
+        let mut proposed = guard.clone();
+        let server = proposed.mcp_servers.iter_mut().find(|s| s.id == saved_server_id)
+            .ok_or_else(|| "Server not found. Reopen Settings.".to_string())?;
+        let original = std::mem::replace(server, config.clone());
+        (original, proposed.get_all_mcp_configs())
     };
-    if let Some(error) = failure {
-        return Err(error);
+    let sync = |configs| async {
+        let (tx, rx) = oneshot::channel();
+        handles.mcp_host_tx.send(McpHostMsg::SyncEnabledServers { configs, respond_to: tx })
+            .await.map_err(|e| e.to_string())?;
+        rx.await.map_err(|_| "MCP Host actor stopped.".to_string())
+    };
+    let results = sync(configs).await?;
+    if let Some((_, Err(error))) = results.iter().find(|(id, _)| *id == saved_server_id) {
+        return Err(error.clone());
     }
-
+    let mut guard = settings_state.settings.write().await;
+    let mut next = guard.clone();
+    let result = if let Some(server) = next.mcp_servers.iter_mut().find(|s| **s == original) {
+        *server = config;
+        settings::save_settings(&next).await
+    } else {
+        Err("Connection changed while testing. Reopen Settings.".to_string())
+    };
+    if let Err(error) = result {
+        let rollback = guard.get_all_mcp_configs();
+        drop(guard);
+        sync(rollback).await?;
+        return Err(error.to_string());
+    }
+    *guard = next;
+    settings_sm_state.machine.write().await.refresh(&guard, &launch_config.tool_filter);
     Ok(())
 }
 
@@ -610,6 +593,8 @@ pub async fn get_launch_overrides(
         queued_prompts: launch_config.launch_overrides.queued_prompts.clone(),
         same_chat: launch_config.launch_overrides.same_chat,
         direct_tool: launch_config.launch_overrides.direct_tool.clone(),
+        developer_mode: launch_config.launch_overrides.developer_mode,
+        theme: launch_config.launch_overrides.theme.clone(),
         open_settings: launch_config.launch_overrides.open_settings.clone(),
         select_tool: launch_config.launch_overrides.select_tool.clone(),
     })
@@ -635,6 +620,8 @@ pub struct LaunchOverridesPayload {
     pub same_chat: bool,
     pub direct_tool: Option<String>,
     pub open_settings: Option<String>,
+    pub developer_mode: Option<bool>,
+    pub theme: Option<String>,
     pub select_tool: Option<String>,
 }
 

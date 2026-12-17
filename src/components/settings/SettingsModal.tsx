@@ -1,3 +1,5 @@
+import { useDisplay } from '../../store/display';
+import { Sources } from './Sources';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { X, Save, Loader2, RotateCcw, Cpu, Server, Code2, Wrench, MessageSquare, Database, HardDrive, Wifi } from 'lucide-react';
 import { useSettingsStore } from '../../store/settings-store';
@@ -13,6 +15,7 @@ import { NetworkSettingsPanel } from './NetworkSettingsPanel';
 import { VersionFooter } from './common/VersionFooter';
 
 export function SettingsModal() {
+    const { developer, theme, launch, change } = useDisplay();
     const { isSettingsOpen, closeSettings, activeTab, setActiveTab, isLoading } = useSettingsStore();
     const [systemDirty, setSystemDirty] = useState(false);
     const [systemSaving, setSystemSaving] = useState(false);
@@ -151,7 +154,7 @@ export function SettingsModal() {
                 <div className="settings-header flex items-center justify-between px-6 py-4 border-b border-gray-100">
                     <h2 className="settings-title text-lg font-semibold text-gray-900">Settings</h2>
                     <div className="settings-header-actions flex items-center gap-2">
-                        {activeTab === 'builtins' && (
+                        {developer && activeTab === 'builtins' && (
                             <button
                                 onClick={handleHeaderReset}
                                 className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50"
@@ -202,7 +205,7 @@ export function SettingsModal() {
                         <Server size={16} />
                         Databases
                     </button>
-                    <button
+                    {developer && <button
                         onClick={() => setActiveTab('builtins')}
                         className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'builtins'
                             ? 'border-blue-500 text-blue-600'
@@ -211,7 +214,7 @@ export function SettingsModal() {
                     >
                         <Code2 size={16} />
                         Built-ins
-                    </button>
+                    </button>}
                     <button
                         onClick={() => setActiveTab('tools')}
                         className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'tools'
@@ -222,7 +225,7 @@ export function SettingsModal() {
                         <Wrench size={16} />
                         Tools
                     </button>
-                    <button
+                    {developer && <button
                         onClick={() => setActiveTab('system-prompt')}
                         className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'system-prompt'
                             ? 'border-blue-500 text-blue-600'
@@ -231,8 +234,8 @@ export function SettingsModal() {
                     >
                         <MessageSquare size={16} />
                         System Prompt
-                    </button>
-                    <button
+                    </button>}
+                    {developer && <button
                         onClick={() => setActiveTab('interfaces')}
                         className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'interfaces'
                             ? 'border-blue-500 text-blue-600'
@@ -241,7 +244,7 @@ export function SettingsModal() {
                     >
                         <Wrench size={16} />
                         Interfaces
-                    </button>
+                    </button>}
                     <button
                         onClick={() => setActiveTab('schemas')}
                         className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'schemas'
@@ -272,6 +275,11 @@ export function SettingsModal() {
                         <Wifi size={16} />
                         Network
                     </button>
+                    {(['sources','advanced'] as const).map(tab =>
+                        <button key={tab} onClick={() => setActiveTab(tab)}
+                            className={'px-4 py-3 text-sm font-medium border-b-2 ' + (activeTab === tab ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500')}>
+                            {tab === 'sources' ? 'Sources' : 'Advanced'}
+                        </button>)}
                 </div>
 
                 {/* Content */}
@@ -282,10 +290,24 @@ export function SettingsModal() {
                         </div>
                     ) : (
                         <>
+                            {activeTab === 'sources' && <Sources />}
+                            {activeTab === 'advanced' && <section className="settings-advanced space-y-5">
+                                <h2 className="text-lg font-semibold">Appearance and diagnostics</h2>
+                                <label className="block">Theme
+                                    <select className="border rounded ml-3 p-2" disabled={!!launch.theme} value={theme}
+                                        onChange={e => change({ theme: e.target.value as typeof theme })}>
+                                        <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+                                    </select>
+                                </label>
+                                <label className="block"><input type="checkbox" checked={developer} disabled={launch.developer_mode != null}
+                                    onChange={e => change({ developer_mode: e.target.checked })} /> Developer mode</label>
+                                <p className="text-sm text-gray-600">Show model reasoning, system prompts and advanced tool and interface editors. Prompt previews may contain private data.</p>
+                                {(launch.theme || launch.developer_mode != null) && <p>Launch options override saved preferences for this session.</p>}
+                            </section>}
                             {activeTab === 'models' && (
                                 <ModelsTab />
                             )}
-                            {activeTab === 'system-prompt' && (
+                            {developer && activeTab === 'system-prompt' && (
                                 <SystemPromptTab
                                     onDirtyChange={setSystemDirty}
                                     onRegisterSave={handleRegisterSystemSave}
@@ -299,14 +321,14 @@ export function SettingsModal() {
                                     onSavingChange={handleToolsSavingChange}
                                 />
                             )}
-                            {activeTab === 'interfaces' && (
+                            {developer && activeTab === 'interfaces' && (
                                 <InterfacesTab
                                     onDirtyChange={setInterfacesDirty}
                                     onRegisterSave={handleRegisterInterfacesSave}
                                     onSavingChange={handleInterfacesSavingChange}
                                 />
                             )}
-                            {activeTab === 'builtins' && (
+                            {developer && activeTab === 'builtins' && (
                                 <BuiltinsTab
                                     onDirtyChange={setBuiltinsDirty}
                                     onRegisterSave={handleRegisterBuiltinsSave}

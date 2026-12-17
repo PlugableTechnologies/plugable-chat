@@ -125,12 +125,12 @@ interface SettingsState {
 
     // Modal state
     isSettingsOpen: boolean;
-    activeTab: 'models' | 'system-prompt' | 'interfaces' | 'builtins' | 'tools' | 'databases' | 'schemas' | 'files' | 'network';
+    activeTab: 'models' | 'system-prompt' | 'interfaces' | 'builtins' | 'tools' | 'databases' | 'schemas' | 'files' | 'network' | 'advanced' | 'sources';
 
     // Actions
     openSettings: () => void;
     closeSettings: () => void;
-    setActiveTab: (tab: 'models' | 'system-prompt' | 'interfaces' | 'builtins' | 'tools' | 'databases' | 'schemas' | 'files' | 'network') => void;
+    setActiveTab: (tab: 'models' | 'system-prompt' | 'interfaces' | 'builtins' | 'tools' | 'databases' | 'schemas' | 'files' | 'network' | 'advanced' | 'sources') => void;
 
     // Settings CRUD
     fetchSettings: () => Promise<void>;
@@ -308,14 +308,12 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
             const allowedImports = (allowedImportsRaw && allowedImportsRaw.length > 0)
                 ? allowedImportsRaw
                 : FALLBACK_PYTHON_ALLOWED_IMPORTS;
-            console.log('[SettingsStore] Fetched settings:', settings);
             set({ settings: mergedSettings, pythonAllowedImports: allowedImports, isLoading: false });
 
             // Sync MCP servers after fetching settings
             try {
                 console.log('[SettingsStore] Syncing MCP servers...');
                 const results = await invoke<{ server_id: string; success: boolean; error: string | null }[]>('sync_mcp_servers');
-                console.log('[SettingsStore] MCP server sync results:', results);
 
                 // Update server statuses based on sync results
                 const newStatuses: Record<string, McpServerStatus> = {};

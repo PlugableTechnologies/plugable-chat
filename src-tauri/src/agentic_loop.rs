@@ -961,11 +961,9 @@ pub async fn run_agentic_loop(
         // and fed back to it next turn.
         let model_response_text = crate::tool_parsing::strip_response_wrapper_echo(&model_response_text);
 
-        // Always log the full response for debugging
-        println!(
-            "[AgenticLoop] Full model response:\n---\n{}\n---",
-            model_response_text
-        );
+        // Qwen opens its reasoning block in the chat template. Never interpret examples from
+        // that block as calls, index them, or send them back as previous answers.
+        let model_response_text = answer_after_reasoning(&model_response_text).to_owned();
 
         // Detect action (tool calls vs final response)
         let action = if tools_disabled_due_to_repeated_error {
@@ -1646,6 +1644,7 @@ async fn save_finished_chat(
     full_history: &[ChatMessage],
     final_response: &str,
 ) {
+    if crate::chat_persistence::temporary(&config.chat_id) { return; }
     let history = crate::chat_persistence::with_final_assistant_reply(full_history, final_response);
     let embedding =
         crate::chat_persistence::embed_text(&handles.embedding_model, crate::chat_persistence::search_content(&history))
@@ -1665,9 +1664,28 @@ async fn save_finished_chat(
     crate::chat_persistence::untrack_inflight(&config.chat_id);
 }
 
+fn answer_after_reasoning(text: &str) -> &str {
+    let leading = text.trim_start();
+    if let Some((_, answer)) = leading.split_once("</think>") {
+        return answer.trim_start();
+    }
+    if leading.starts_with("<think>") || leading.starts_with("Thinking Process:") {
+        return "";
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn implicit_and_explicit_reasoning_never_become_answers() {
+        assert_eq!(answer_after_reasoning("Thinking Process: calculate\n</think>\n\n23"), "23");
+        assert_eq!(answer_after_reasoning("<think>draft</think>Answer"), "Answer");
+        assert_eq!(answer_after_reasoning("<think>unfinished"), "");
+        assert_eq!(answer_after_reasoning("Plain answer"), "Plain answer");
+    }
 
     #[test]
     fn test_detect_final_response() {

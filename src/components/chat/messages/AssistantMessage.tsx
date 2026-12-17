@@ -1,3 +1,4 @@
+import { useDisplay } from '../../../store/display';
 import { memo, useMemo, useCallback, type JSX } from 'react';
 import { parseMessageContent } from '../../../lib/response-parser';
 import type { Message } from '../../../store/chat-store';
@@ -30,7 +31,15 @@ export const AssistantMessage = memo(function AssistantMessage({
     // The last message is still being worked on while a stream, the reasoning indicator or a tool run is up.
     const turnInProgress =
         isStreaming || (isLastMessage && (thinkingStartTime !== null || toolProcessingStartTime !== null));
-    const parsedParts = useMemo(() => parseMessageContent(message.content), [message.content]);
+    const developer = useDisplay(s => s.developer);
+    const parsedParts = useMemo(() => {
+        const first = message.content.trimStart();
+        if (!developer && !first.includes('</think>') &&
+            (first.startsWith('Thinking Process:') || (isStreaming && 'Thinking Process:'.startsWith(first)))) {
+            return [{ type: 'think' as const, content: '' }];
+        }
+        return parseMessageContent(message.content);
+    }, [message.content, developer, isStreaming]);
     const textParts = useMemo(() => parsedParts.filter((p) => p.type === 'text'), [parsedParts]);
     const toolCallParts = useMemo(() => parsedParts.filter((p) => p.type === 'tool_call'), [parsedParts]);
     const pythonToolCalls = useMemo(
@@ -121,6 +130,7 @@ export const AssistantMessage = memo(function AssistantMessage({
 
         parsedParts.forEach((part, idx) => {
             if (part.type === 'think') {
+                if (!developer) return;
                 nodes.push(
                     <StatusRow key={`think-${idx}`} label="Reasoning">
                         <div className="whitespace-pre-wrap italic">{part.content || 'Thinking...'}</div>
@@ -189,7 +199,7 @@ export const AssistantMessage = memo(function AssistantMessage({
         }
 
         return nodes;
-    }, [parsedParts, toolCalls, hasPythonToolCalls, fallbackInsertAfter, shouldInlineFallbackToolCalls, isStreaming, turnInProgress]);
+    }, [developer, parsedParts, toolCalls, hasPythonToolCalls, fallbackInsertAfter, shouldInlineFallbackToolCalls, isStreaming, turnInProgress]);
 
     const hasThinkOnly = useMemo(() => {
         const hasThink = parsedParts.some((p) => p.type === 'think');
@@ -205,7 +215,7 @@ export const AssistantMessage = memo(function AssistantMessage({
 
     return (
         <>
-            {showSystemPromptAccordion && message.systemPromptText && (
+            {developer && showSystemPromptAccordion && message.systemPromptText && (
                 <StatusRow label="System prompt" details={[message.model, `${systemPromptLength} chars`]}>
                     <button
                         onClick={() => message.systemPromptText && navigator.clipboard?.writeText(message.systemPromptText)}

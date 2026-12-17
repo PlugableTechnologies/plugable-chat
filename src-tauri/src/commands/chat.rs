@@ -255,3 +255,22 @@ mod tests {
         assert_eq!(kw.label, Some("Keyword search only (search model unavailable)"));
     }
 }
+
+/// The native dialog keeps the destination under the user's control. The renderer cannot supply a path.
+#[tauri::command]
+pub async fn export_chat_content(format: String, content: String) -> Result<bool, String> {
+    let (label, name) = match format.as_str() {
+        "csv" => ("CSV table", "results.csv"),
+        "md" => ("Markdown", "conversation.md"),
+        _ => return Err("Unsupported export format".into()),
+    };
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_file_name(name)
+        .add_filter(label, &[format.as_str()])
+        .save_file().await else { return Ok(false) };
+    if file.path().extension().and_then(|e| e.to_str()) != Some(format.as_str()) {
+        return Err(format!("Choose a file ending in .{format}"));
+    }
+    file.write(content.as_bytes()).await.map_err(|e| e.to_string())?;
+    Ok(true)
+}

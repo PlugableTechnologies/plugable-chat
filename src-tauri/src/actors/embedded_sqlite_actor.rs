@@ -430,7 +430,8 @@ impl EmbeddedSqliteActor {
 
     /// Synchronous SQL execution
     fn execute_sql_sync(db_path: &PathBuf, sql: &str) -> Result<SqlExecutionResult, String> {
-        let conn = Connection::open(db_path)
+        super::read_query::check(sql)?;
+        let conn = Connection::open_with_flags(db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(|e| format!("Failed to open database: {}", e))?;
 
         let mut stmt = conn

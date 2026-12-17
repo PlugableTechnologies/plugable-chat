@@ -453,10 +453,6 @@ async fn chat(
     let chat_id_return = chat_id.clone();
     let title = title.unwrap_or_else(|| message.chars().take(50).collect::<String>());
 
-    // Log incoming chat request
-    let msg_preview: String = message.chars().take(128).collect();
-    let msg_suffix = if message.len() > 128 { "..." } else { "" };
-
     // Set up cancellation signal for this generation
     let (cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
     let generation_id = {
@@ -468,20 +464,6 @@ async fn chat(
         current_generation
     };
 
-    println!("\n[chat] =============================================================");
-    println!(
-        "[chat] 💬 New chat | id={} | gen={} | history_len={} | user_chars={} | preview=\"{}{}\"",
-        chat_id,
-        generation_id,
-        history.len(),
-        message.len(),
-        msg_preview,
-        msg_suffix
-    );
-    println!(
-        "[chat] Cancellation channel ready for generation {}",
-        generation_id
-    );
     let _ = std::io::stdout().flush();
 
     let _verbose_logging = is_verbose_logging_enabled();
@@ -1460,7 +1442,7 @@ async fn chat(
     // the completion save adds one. The actor handles writes in order, so this cannot land
     // after that save.
     crate::chat_persistence::track_inflight(&chat_id, &title, &agentic_config.model_name, &full_history);
-    if handles
+    if !crate::chat_persistence::temporary(&chat_id) && handles
         .vector_tx
         .send(crate::chat_persistence::build_upsert(
             &chat_id,
@@ -2329,6 +2311,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            choose_sqlite_source,
             get_toolbox_install_status,
             install_toolbox,
             search_history,
@@ -2341,6 +2324,7 @@ pub fn run() {
             log_to_terminal,
             delete_chat,
             load_chat,
+            export_chat_content,
             update_chat,
             // Model loading commands
             download_model,

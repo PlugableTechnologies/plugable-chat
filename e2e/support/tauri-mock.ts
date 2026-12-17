@@ -61,6 +61,8 @@ export interface MockOptions {
     startup?: 'ready' | 'failed-while-downloading';
     /** What `get_launch_overrides` reports: the command-line flags of an unattended launch (--direct-tool, --open-settings, ...). */
     launchOverrides?: {
+        developer_mode?: boolean;
+        theme?: string;
         model?: string | null;
         initial_prompt?: string | null;
         queued_prompts?: string[];
@@ -221,6 +223,7 @@ function installMock(opts: MockOptions) {
             return clone(network);
         },
         // rc18's backend saved the server and only logged a failed start, so this accepts the save.
+        add_mcp_server: ({ config }) => { settings.mcp_servers.push(clone(config)); return null; },
         update_mcp_server: ({ config }) => {
             settings.mcp_servers = settings.mcp_servers.map((s) => (s.id === config.id ? config : s));
             return null;

@@ -1,3 +1,4 @@
+import { readDraft, writeDraft } from '../drafts';
 import { stashStreamingOnLeave } from '../streaming-buffer';
 import type { StateCreator } from 'zustand';
 import { invoke } from '../../../lib/api';
@@ -13,6 +14,7 @@ let relevanceSearchGeneration = 0; // Incremented on each new search to cancel s
 // Dependencies from other slices
 interface ChatHistorySliceDeps {
     chatMessages: Message[];
+    chatInputValue: string;
     currentModel: string;
     streamingChatId: string | null;
     streamingMessages: Message[];
@@ -62,10 +64,12 @@ export const createChatHistorySlice: StateCreator<
         if (id === null) {
             // New chat - clear all per-chat attachments (databases, tools, documents)
             set({ 
-                currentChatId: null, 
+                currentChatId: null,
+                chatInputValue: readDraft(null),
                 attachedDatabaseTables: [], 
                 attachedTools: [],
                 attachedPaths: [],
+                attachedTabularFiles: [],
                 ragIndexedFiles: [],
                 ragChunkCount: 0,
             } as any);
@@ -113,6 +117,11 @@ export const createChatHistorySlice: StateCreator<
         try {
             const state = get();
             const currentChatId = state.currentChatId;
+            if (currentChatId !== id) {
+                set({ attachedPaths: [], ragIndexedFiles: [], attachedDatabaseTables: [],
+                    attachedTools: [], attachedTabularFiles: [], ragChunkCount: 0 } as any);
+                void invoke('clear_rag_context').catch(() => set({ backendError: 'Could not clear file context.' } as any));
+            }
             const streamingChatId = state.streamingChatId;
             
             // If we're switching away from a streaming chat, save current messages to streamingMessages
@@ -127,7 +136,8 @@ export const createChatHistorySlice: StateCreator<
                 console.log(`[ChatStore] Switching to streaming chat ${id.slice(0, 8)}, restoring messages`);
                 set({ 
                     chatMessages: state.streamingMessages, 
-                    currentChatId: id, 
+                    currentChatId: id,
+                    chatInputValue: readDraft(id),
                     streamingMessages: [], 
                     backendError: null 
                 } as any);
@@ -147,12 +157,13 @@ export const createChatHistorySlice: StateCreator<
                 set({
                     chatMessages: processedMessages,
                     currentChatId: id,
+                    chatInputValue: readDraft(id),
                     backendError: skipped > 0
                         ? `${skipped} saved message${skipped === 1 ? ' was' : 's were'} damaged and could not be shown.`
                         : null,
                 } as any);
             } else {
-                set({ chatMessages: [], currentChatId: id } as any);
+                set({ chatMessages: [], currentChatId: id, chatInputValue: readDraft(id) } as any);
             }
         } catch (e: any) {
             console.error("Failed to load chat", e);
@@ -163,15 +174,18 @@ export const createChatHistorySlice: StateCreator<
         console.log('[ChatStore] deleteChat called with id:', id);
         try {
             const result = await invoke<boolean>('delete_chat', { id });
-            console.log('[ChatStore] delete_chat backend returned:', result);
+            if (!result) throw new Error('Chat could not be deleted.');
+            writeDraft(id, '');
             if (get().currentChatId === id) {
                 set({ 
                     chatMessages: [], 
                     currentChatId: null,
+                    chatInputValue: readDraft(null),
                     // Clear all per-chat attachments
                     attachedDatabaseTables: [],
                     attachedTools: [],
                     attachedPaths: [],
+                attachedTabularFiles: [],
                     ragIndexedFiles: [],
                     ragChunkCount: 0,
                 } as any);
@@ -194,7 +208,7 @@ export const createChatHistorySlice: StateCreator<
         }
     },
     upsertHistoryEntry: (summary) => set((state) => {
-        console.log(`[ChatStore] upsertHistoryEntry: ${summary.id.slice(0, 8)} "${summary.title}"`);
+        if (summary.id.startsWith('temporary-')) return {};
         const existing = state.history.find((chat) => chat.id === summary.id);
         const pinned = existing?.pinned ?? summary.pinned;
         const filtered = state.history.filter((chat) => chat.id !== summary.id);
