@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { journeys, evaluate, drive } from './desktop-journeys.mjs';
+import { journeys, evaluate, drive, launchMode } from './desktop-journeys.mjs';
 
 const fixture = suite => journeys[suite].map(([question,reply],prompt_index) => ({
     question, reply, prompt_index, model:'fixture', outcome:'ok', chat_id:suite === 'continuity' ? 'same' : String(prompt_index), tool_calls:[]
@@ -37,10 +37,16 @@ test('the installed journey ledger rejects omissions, retries, duplicate evidenc
     const ledger = { commit, catalogVersion: catalog.version, platforms: {} };
     assert.equal(gaps(commit, ledger).length, 2);
     for (const platform of catalog.requiredPlatforms) {
+        const metrics = {
+            'MODEL-03': {correct:10, completed:10, conversations:1},
+            'MODEL-04': {correct:48, completed:50, fabricatedResults:0, toolCalls:0},
+            'MODEL-05': {correct:7, completed:7, fabricatedResults:0, modelRole:'recommended', model:'fixture'},
+            'SOAK-01': {durationSeconds:7200, crashes:0, stalls:0},
+        };
         const results = {};
         for (const id of Object.keys(catalog.scenarios))
             results[id] = [1,2,3].map(run => ({
-                executableSha256, pass:true, retries:0, evidence:platform + id + run, driver:'desktop-ui'
+                ...metrics[id], executableSha256, pass:true, retries:0, evidence:platform + id + run, driver:'desktop-ui'
             }));
         ledger.platforms[platform] = { executableSha256, results };
     }
@@ -53,6 +59,14 @@ test('the installed journey ledger rejects omissions, retries, duplicate evidenc
     results['FILE-01'][1] = results['FILE-01'][0];
     delete results['ACCESS-01'];
     assert.equal(gaps(commit, ledger).length, 5);
+    results['MODEL-03'][0].conversations = 2;
+    results['MODEL-04'][0].correct = 47;
+    results['MODEL-05'][0].modelRole = 'fallback';
+    results['SOAK-01'][0].durationSeconds = 7199;
+    assert.equal(gaps(commit, ledger).length, 9);
+    results['MODEL-04'][0].correct = 50;
+    results['MODEL-04'][0].fabricatedResults = 1;
+    assert.equal(gaps(commit, ledger).length, 9);
 });
 
 test('Chicago requires all seven answers and supporting numeric values from a successful SQL tool', () => {
@@ -63,6 +77,14 @@ test('Chicago requires all seven answers and supporting numeric values from a su
         row.tool_calls = [{ tool:'sql_select', is_error:false, result_summary:row.reply }];
     }
     assert.equal(evaluate('Chicago', rows).pass,true);
+    const area = rows[3];
+    const supported = area.reply;
+    area.reply = 'Near North Side with 11,358 crimes';
+    assert.equal(evaluate('Chicago',rows).pass,false);
+    area.reply = supported;
+    area.tool_calls[0].result_summary = 'community_area: 25, count: 11358';
+    assert.equal(evaluate('Chicago',rows).pass,false);
+    area.tool_calls[0].result_summary = supported;
     rows[0].reply = '227,299';
     assert.equal(evaluate('Chicago', rows).pass,true);
     rows[1].reply = 'theft battery criminal damage';
@@ -80,4 +102,10 @@ test('a stalled native process fails after the last completed turn', async () =>
         {startupMs:5000,turnMs:50,pollMs:10});
     assert.match(result.error.message, /Timed out waiting for turn/);
     assert.notEqual(result.status,0);
+});
+
+test('macOS Chicago keeps the page active through schema setup', () => {
+    assert.deepEqual(launchMode('Chicago','darwin'),[]);
+    assert.deepEqual(launchMode('Chicago','win32'),['--hidden']);
+    assert.deepEqual(launchMode('smoke','darwin'),['--hidden']);
 });

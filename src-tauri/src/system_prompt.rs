@@ -15,14 +15,16 @@ use crate::tool_registry::ToolSearchResult;
 pub const SQL_RULES: &str = "\
 - Execute queries to answer data questions - NEVER display SQL code to the user
 - ONLY use columns explicitly listed in the schema - if not listed, it does not exist
-- Prefer aggregation (SUM, COUNT, AVG) for direct answers; limit to 25 rows max
+- For questions asking which person, place or category, select the descriptive name column from the schema. If both an ID and a name exist, SELECT and GROUP BY both. Never guess a label from an ID.
+- Prefer aggregation (SUM, COUNT, AVG) for direct answers. Limit to 25 rows max
 - Use CAST(column AS STRING) instead of TO_CHAR
 - If a query fails, read the error and retry - never invent results";
 
 /// Success guidance for sql_select (post-execution)
 pub const SQL_SUCCESS_GUIDANCE: &str = "\n\n**NOTE**: The query results above have already been displayed to the user in a formatted table. \
-Your role now is to provide helpful commentary: summarize key insights, suggest follow-up analyses, \
-or answer any specific questions the user may have about the data. Do NOT repeat the raw data.";
+Answer the question briefly using the exact values and labels from the same result row. \
+For rankings, include each winning label and its numeric total, unless the user explicitly requests a different format. \
+Never infer a name from a numeric ID. If the name is missing, query the name column when available or say only the ID was returned.";
 
 // ============ Factual Grounding Constants ============
 
@@ -1077,6 +1079,18 @@ mod tests {
     use super::*;
 
     const NATIVE: ToolCallFormatName = ToolCallFormatName::Native;
+
+    #[test]
+    fn database_instructions_ground_names_in_the_result_rows() {
+        for format in [ToolFormat::Hermes, ToolFormat::QwenXml, ToolFormat::Granite] {
+            let prompt = build_sql_instructions(NATIVE, Some(format), Some("main.books"));
+            assert!(prompt.contains("descriptive name column"));
+            assert!(prompt.contains("GROUP BY both"));
+        }
+        assert!(SQL_SUCCESS_GUIDANCE.contains("same result row"));
+        assert!(SQL_SUCCESS_GUIDANCE.contains("numeric total"));
+        assert!(SQL_SUCCESS_GUIDANCE.contains("only the ID was returned"));
+    }
 
     #[test]
     fn qwen_xml_model_gets_xml_tool_instructions_not_json() {

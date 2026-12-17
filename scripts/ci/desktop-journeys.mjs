@@ -1,6 +1,6 @@
 // Drive the packaged app through its own turn recorder, using a separate chat store for every run.
-import { spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir, platform, arch, release } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -64,6 +64,11 @@ export const journeys = {
     ],
 };
 
+// WebKit can suspend a hidden page while it waits for the first schema index on macOS.
+export function launchMode(suite, os) {
+    return suite === 'Chicago' && os === 'darwin' ? [] : ['--hidden'];
+}
+
 export function evaluate(suite, records) {
     const cases = journeys[suite];
     const matches = cases.map(([question, expected], index) => {
@@ -91,6 +96,22 @@ export function evaluate(suite, records) {
 export function drive(bin, args, env, replies, {startupMs=360000, turnMs=180000, pollMs=1000} = {}) {
     return new Promise(resolve => {
         const child = spawn(bin,args,{env,stdio:'ignore'});
+        // Showing a window can leave WebKit suspended behind other applications. Only activate
+        // this test's child, once, and never disturb whichever app is active after the test starts.
+        if (platform() === 'darwin' && args.includes('--enable-demo-db') && child.pid) {
+            const focus = spawnSync('swift',['-e',`
+                import AppKit
+                let pid = Int32(CommandLine.arguments[1])!
+                for _ in 0..<50 {
+                    if let app = NSRunningApplication(processIdentifier: pid), app.isFinishedLaunching {
+                        if app.isActive || app.activate(options: [.activateAllWindows]) { exit(0) }
+                    }
+                    Thread.sleep(forTimeInterval: 0.2)
+                }
+                exit(1)
+            `,String(child.pid)],{timeout:30000,stdio:'ignore'});
+            if (focus.status !== 0) console.warn('Could not activate Mac Chicago window. Check the test desktop.');
+        }
         let deadline = performance.now() + startupMs;
         let completed = 0;
         let error;
@@ -133,15 +154,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const [first, ...rest] = journeys[suite].map(c => c[0]);
     writeFileSync(prompts, JSON.stringify(rest));
     // The app watches the entire launch, including model startup and every queued turn.
-    const runSeconds = 180 + 180 * journeys[suite].length;
-    const args = ['--hidden','--ephemeral','--initial-prompt',first,'--reply-file',replies,'--exit-after-reply',
+    // The application waits up to 630 seconds for schema indexing on a cold machine.
+    const startupSeconds = suite === 'Chicago' ? 810 : 360;
+    const runSeconds = startupSeconds + 180 * journeys[suite].length;
+    const cache = process.env.PLUGABLE_JOURNEY_EMBEDDING_CACHE;
+    if (suite === 'Chicago' && cache) {
+        cpSync(cache,join(work,'profile','data','models','fastembed'), {recursive:true});
+    }
+    const args = [...launchMode(suite,platform()),'--ephemeral','--initial-prompt',first,'--reply-file',replies,'--exit-after-reply',
         '--reply-timeout-secs', String(runSeconds), '--chat-home', join(work, 'profile')];
     if (rest.length) args.push('--prompts-file',prompts);
     if (suite === 'continuity') args.push('--same-chat');
     if (suite === 'Chicago') args.push('--enable-demo-db','true','--always-on-tables','embedded-demo::main.chicago_crimes');
     if (model) args.push('--model',model);
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('PLUGABLE_')));
-    const result = await drive(bin,args,env,replies);
+    const result = await drive(bin,args,env,replies, {startupMs:startupSeconds * 1000});
     const records = [];
     if (existsSync(replies)) {
         for (const line of readFileSync(replies,'utf8').split('\n').filter(Boolean)) {
@@ -152,7 +179,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const {pass,matches} = evaluate(suite,records);
     const scenario = Object.keys(catalog.scenarios).find(key => catalog.scenarios[key].fixture === suite);
     if (!scenario) throw Error('Missing desktop scenario ' + suite);
-    const report = {suite, scenario, catalogVersion:catalog.version, driver:'native-cli', executableSha256:hash.digest('hex'), platform:platform(), arch:arch(), os:release(),
+    const report = {suite, scenario, seededEmbeddingCache:suite === 'Chicago' && !!cache, catalogVersion:catalog.version, driver:'native-cli', executableSha256:hash.digest('hex'), platform:platform(), arch:arch(), os:release(),
         models:[...new Set(records.map(r => r.model))], status:result.status, signal:result.signal, error:result.error?.message,
         pass:pass && !result.error && result.status === 0, matches};
     writeFileSync(join(work,'report.json'), JSON.stringify(report,null,2));
