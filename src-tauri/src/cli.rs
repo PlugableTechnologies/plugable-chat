@@ -647,6 +647,10 @@ pub fn apply_cli_overrides(args: &CliArgs, settings: &mut AppSettings) -> Launch
             .find(|s| s.id == "embedded-demo")
         {
             demo_source.enabled = true;
+        } else {
+            let mut source = crate::settings::default_demo_database_source();
+            source.enabled = true;
+            settings.database_toolbox.sources.push(source);
         }
         
         // Ensure sql_select is in always-on builtins for querying
@@ -729,6 +733,17 @@ mod tests {
         let path = dir.join("input.json");
         std::fs::write(&path, contents).unwrap();
         path.to_string_lossy().to_string()
+    }
+
+    #[test]
+    fn explicit_sample_flag_activates_one_source_even_on_repeat() {
+        let mut settings = AppSettings::default();
+        let args = parse(&["--enable-demo-db", "true"]);
+        for _ in 0..2 {
+            apply_cli_overrides(&args, &mut settings);
+        }
+        assert!(settings.database_toolbox.enabled);
+        assert_eq!(settings.database_toolbox.sources.iter().filter(|s| s.id == "embedded-demo" && s.enabled).count(), 1);
     }
 
     #[test]

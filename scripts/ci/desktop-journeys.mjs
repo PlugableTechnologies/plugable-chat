@@ -1,5 +1,5 @@
 // Drive the packaged app through its own turn recorder, using a separate chat store for every run.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir, platform, arch, release } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 
+const catalog = JSON.parse(readFileSync(new URL('./journeys.json', import.meta.url), 'utf8'));
 const continuity = [
     ['Remember that my project is called Juniper. Reply with the name only.', 'Juniper'],
     ['What is the project called? Give just the name.', 'Juniper'],
@@ -20,7 +21,16 @@ const continuity = [
     ['Where is this project located? Just the city.', 'Denver'],
 ];
 
+const chicago = JSON.parse(readFileSync(new URL('../../infra/aws-gpu/chicago-questions.json', import.meta.url),'utf8'));
+const normalize = text => text.toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1');
+const includesExpected = (value, expected) => {
+    const tokens = normalize(value).match(/[a-z]+|\d+(?:\.\d+)?/g) || [];
+    const words = ' ' + tokens.join(' ') + ' ';
+    return expected.every(term => words.includes(' ' + term + ' '));
+};
+
 export const journeys = {
+    Chicago: chicago.map(({question,expect}) => [question, [...new Set(expect.map(normalize))]]),
     smoke: [['What is 17 plus 6? Reply with only the number.', '23']],
     continuity,
     quality: [
@@ -59,9 +69,16 @@ export function evaluate(suite, records) {
     const matches = cases.map(([question, expected], index) => {
         const entry = records[index];
         const reply = entry?.reply?.replace(/<think>[\s\S]*?<\/think>/g,'').trim().replace(/\.$/, '').toLowerCase();
+        const calls = entry?.tool_calls;
+        const verified = Array.isArray(calls) && (suite === 'Chicago'
+            ? calls.length > 0 && calls.every(c => c?.is_error === false) &&
+              calls.some(c => ['sql_select','sqlite-sql'].includes(c.tool) &&
+                  typeof c.result_summary === 'string' && includesExpected(c.result_summary,expected))
+            : calls.length === 0);
         const valid = entry?.outcome === 'ok' && entry.question === question && entry.prompt_index === index &&
-            !!entry.chat_id && !!entry.model && Array.isArray(entry.tool_calls) && entry.tool_calls.length === 0;
-        return { id: suite + '-' + (index + 1), expected, actual: reply, valid, correct: valid && reply === expected.toLowerCase() };
+            !!entry.chat_id && !!entry.model && verified && !!reply;
+        const correct = valid && (suite === 'Chicago' ? includesExpected(reply,expected) : reply === expected.toLowerCase());
+        return { id: suite + '-' + (index + 1), expected, actual: reply, valid, correct };
     });
     const distinct = new Set(records.map(r => r.chat_id)).size;
     const pass = records.length === cases.length && distinct === (suite === 'continuity' ? 1 : cases.length)
@@ -70,9 +87,42 @@ export function evaluate(suite, records) {
     return { pass, matches };
 }
 
+// Only a completed record resets the timer. A stalled native decode may still write logs.
+export function drive(bin, args, env, replies, {startupMs=360000, turnMs=180000, pollMs=1000} = {}) {
+    return new Promise(resolve => {
+        const child = spawn(bin,args,{env,stdio:'ignore'});
+        let deadline = performance.now() + startupMs;
+        let completed = 0;
+        let error;
+        let force;
+        const poll = setInterval(() => {
+            try {
+                const count = existsSync(replies) ? readFileSync(replies,'utf8').split('\n').length - 1 : 0;
+                if (count > completed) {
+                    completed = count;
+                    deadline = performance.now() + turnMs;
+                }
+                if (performance.now() < deadline) return;
+                error = new Error('Timed out waiting for turn ' + (completed + 1));
+            } catch {
+                error = new Error('Could not read the native turn recorder');
+            }
+            clearInterval(poll);
+            child.kill();
+            force = setTimeout(() => child.kill('SIGKILL'),5000);
+        }, pollMs);
+        child.once('error',e => { error ??= e; });
+        child.once('close',(status,signal) => {
+            clearInterval(poll);
+            clearTimeout(force);
+            resolve({status,signal,error});
+        });
+    });
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     const [, , executable, suite = 'smoke', model] = process.argv;
-    if (!executable || !Object.hasOwn(journeys, suite)) throw Error('Expected app executable, smoke|continuity|quality and model alias');
+    if (!executable || !Object.hasOwn(journeys, suite)) throw Error('Expected app executable, smoke|continuity|quality|Chicago and model alias');
     const bin = resolve(executable);
     const hash = createHash('sha256');
     for await (const data of createReadStream(bin)) hash.update(data);
@@ -82,18 +132,29 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const prompts = join(work, 'questions.json');
     const [first, ...rest] = journeys[suite].map(c => c[0]);
     writeFileSync(prompts, JSON.stringify(rest));
+    // The app watches the entire launch, including model startup and every queued turn.
+    const runSeconds = 180 + 180 * journeys[suite].length;
     const args = ['--hidden','--ephemeral','--initial-prompt',first,'--reply-file',replies,'--exit-after-reply',
-        '--reply-timeout-secs', '360', '--chat-home', join(work, 'profile')];
+        '--reply-timeout-secs', String(runSeconds), '--chat-home', join(work, 'profile')];
     if (rest.length) args.push('--prompts-file',prompts);
     if (suite === 'continuity') args.push('--same-chat');
+    if (suite === 'Chicago') args.push('--enable-demo-db','true','--always-on-tables','embedded-demo::main.chicago_crimes');
     if (model) args.push('--model',model);
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('PLUGABLE_')));
-    const result = spawnSync(bin, args, { env, stdio:'ignore', timeout: 370000 * journeys[suite].length });
-    const records = existsSync(replies) ? readFileSync(replies,'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+    const result = await drive(bin,args,env,replies);
+    const records = [];
+    if (existsSync(replies)) {
+        for (const line of readFileSync(replies,'utf8').split('\n').filter(Boolean)) {
+            try { records.push(JSON.parse(line)); }
+            catch { result.error ??= new Error('Invalid turn record'); break; }
+        }
+    }
     const {pass,matches} = evaluate(suite,records);
-    const report = {suite, executableSha256:hash.digest('hex'), platform:platform(), arch:arch(), os:release(),
+    const scenario = Object.keys(catalog.scenarios).find(key => catalog.scenarios[key].fixture === suite);
+    if (!scenario) throw Error('Missing desktop scenario ' + suite);
+    const report = {suite, scenario, catalogVersion:catalog.version, driver:'native-cli', executableSha256:hash.digest('hex'), platform:platform(), arch:arch(), os:release(),
         models:[...new Set(records.map(r => r.model))], status:result.status, signal:result.signal, error:result.error?.message,
-        pass:pass && result.status === 0, matches};
+        pass:pass && !result.error && result.status === 0, matches};
     writeFileSync(join(work,'report.json'), JSON.stringify(report,null,2));
     console.log(JSON.stringify({...report, matches:matches.filter(m => !m.correct).slice(0,3)}));
     if (!report.pass) process.exitCode = 1;

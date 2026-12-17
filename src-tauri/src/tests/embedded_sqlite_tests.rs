@@ -51,25 +51,14 @@ fn test_chicago_crimes_schema_structure() {
     assert_eq!(schema.source_id, EMBEDDED_DEMO_SOURCE_ID);
 }
 
-/// Test that ensure_default_servers adds the demo database source
 #[test]
-fn test_ensure_default_servers_adds_demo_source() {
+fn sample_database_requires_opt_in_and_survives_restart() {
     let mut settings = AppSettings::default();
-    
-    // Clear any existing demo sources
-    settings.database_toolbox.sources.retain(|s| s.id != SETTINGS_EMBEDDED_DEMO_ID);
-    
-    // Ensure default servers adds it back
     ensure_default_servers(&mut settings);
-    
-    // Check that demo source was added
-    let has_demo = settings
-        .database_toolbox
-        .sources
-        .iter()
-        .any(|s| s.id == SETTINGS_EMBEDDED_DEMO_ID);
-    assert!(has_demo, "Demo database source should be added by ensure_default_servers");
-    
+    assert!(!settings.database_toolbox.sources.iter().any(|s| s.id == SETTINGS_EMBEDDED_DEMO_ID));
+    settings.database_toolbox.sources.push(crate::settings::default_demo_database_source());
+    ensure_default_servers(&mut settings);
+    assert_eq!(settings.database_toolbox.sources.iter().filter(|s| s.id == SETTINGS_EMBEDDED_DEMO_ID).count(), 1);
     // Check it's disabled by default
     let demo_source = settings
         .database_toolbox

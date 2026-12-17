@@ -10,7 +10,7 @@ export interface LoadedMessages {
 
 const ROLES = new Set(['user', 'assistant', 'tool', 'system']);
 
-export function parseSavedMessages(json: string, now: number = Date.now()): LoadedMessages {
+export function parseSavedMessages(json: string, now: number = Date.now(), chatId?: string): LoadedMessages {
     let raw: unknown;
     try {
         raw = JSON.parse(json);
@@ -36,7 +36,7 @@ export function parseSavedMessages(json: string, now: number = Date.now()): Load
         messages.push({
             ...entry,
             content,
-            id: typeof entry.id === 'string' && entry.id ? entry.id : `${now}-${idx}`,
+            id: typeof entry.id === 'string' && entry.id ? entry.id : `${chatId ?? now}-${idx}`,
             timestamp: typeof entry.timestamp === 'number' ? entry.timestamp : now,
             systemPromptText: entry.system_prompt ?? entry.systemPromptText,
         });

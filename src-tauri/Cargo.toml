@@ -84,7 +84,7 @@ pdf-extract = "0.12"
 lopdf = "0.42"
 
 # DOCX parsing (DOCX = ZIP with XML)
-zip = "0.6"
+zip = { version = "=9.0.5", default-features = false, features = ["deflate"] }
 
 # Embedded SQLite for demo database
 rusqlite = { version = "0.31", features = ["bundled"] }

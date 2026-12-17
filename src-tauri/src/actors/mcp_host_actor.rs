@@ -647,6 +647,14 @@ impl McpToolRouterActor {
                     let results = self.sync_enabled_servers(configs).await;
                     let _ = respond_to.send(results);
                 }
+                McpHostMsg::RefreshServer { config, respond_to } => {
+                    let server_id = config.id.clone();
+                    let result = match self.replace_connection(config).await {
+                        Ok(()) => self.list_tools(&server_id).await,
+                        Err(e) => Err(e),
+                    };
+                    let _ = respond_to.send(result);
+                }
                 McpHostMsg::TestServerConfig { config, respond_to } => {
                     let result = self.test_server_config(config).await;
                     let _ = respond_to.send(result);
@@ -680,6 +688,10 @@ impl McpToolRouterActor {
             }
         }
 
+        self.replace_connection(config).await
+    }
+
+    async fn replace_connection(&self, config: McpServerConfig) -> Result<(), String> {
         match &config.transport {
             Transport::Stdio => self.connect_stdio_server(config).await,
             Transport::Http { .. } => self.connect_http_server(config).await,
@@ -1053,10 +1065,7 @@ impl McpToolRouterActor {
                 continue;
             }
             // Swap only after the replacement has initialized. In-flight calls own their old connection.
-            let result = match config.transport {
-                Transport::Http { .. } => self.connect_http_server(config.clone()).await,
-                Transport::Stdio => self.connect_stdio_server(config.clone()).await,
-            };
+            let result = self.replace_connection(config.clone()).await;
             results.push((config.id.clone(), result));
         }
 
@@ -1555,6 +1564,21 @@ for line in sys.stdin:
         let actor = McpToolRouterActor::new(rx);
         actor.connect_http_server(http_config(url, timeout_secs)).await?;
         Ok(actor)
+    }
+
+    #[tokio::test]
+    async fn explicit_refresh_rediscovers_tools_after_disconnect() {
+        let (tx, rx) = mpsc::channel(1);
+        let actor = McpToolRouterActor::new(rx);
+        let config = http_config(&stub_url("").await, None);
+        actor.connect_server(config.clone()).await.unwrap();
+        actor.disconnect_server("stub").await.unwrap();
+        let task = tokio::spawn(actor.run());
+        let (respond_to, tools) = tokio::sync::oneshot::channel();
+        tx.send(McpHostMsg::RefreshServer { config, respond_to }).await.unwrap();
+        assert!(tools.await.unwrap().unwrap().iter().any(|t| t.name == "test_echo"));
+        drop(tx);
+        task.await.unwrap();
     }
 
     #[tokio::test]

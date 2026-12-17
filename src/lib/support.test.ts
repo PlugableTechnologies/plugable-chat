@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { copySupportDetails } from './support.ts';
 
 // R9 (Bob): the embedding error had no way to copy details for support.
-test('r9: the bundle from the backend is copied, and includes what the screen showed', async () => {
+test('r9: the bundle from the backend is copied, and the screen contents stay private', async () => {
     let copied = '';
     let asked: unknown;
     const r = await copySupportDetails('Failed to load CPU embedding model.', {
@@ -12,10 +12,10 @@ test('r9: the bundle from the backend is copied, and includes what the screen sh
     });
     assert.equal(r.ok, true);
     assert.equal(copied, 'BUNDLE: v0.1.0-rc12 (a1b2c3d)');
-    assert.deepEqual(asked, { cmd: 'get_support_bundle', args: { extra: 'Failed to load CPU embedding model.' } });
+    assert.deepEqual(asked, { cmd: 'get_support_bundle', args: { extra: null } });
 });
 
-test('r9: if the backend cannot build the bundle, the screen text, the version and the reason are still copied', async () => {
+test('r9: if the backend cannot build the bundle, only the version is copied', async () => {
     let copied = '';
     const r = await copySupportDetails('Failed to load CPU embedding model.', {
         invoke: async (cmd) => {
@@ -26,8 +26,8 @@ test('r9: if the backend cannot build the bundle, the screen text, the version a
     });
     assert.equal(r.ok, true);
     assert.match(copied, /v0\.1\.0-rc12/);
-    assert.match(copied, /Failed to load CPU embedding model\./);
-    assert.match(copied, /backend busy/);
+    assert.doesNotMatch(copied, /Failed to load CPU embedding model\./);
+    assert.doesNotMatch(copied, /backend busy/);
 });
 
 test('even with no backend at all something useful is copied', async () => {
@@ -36,8 +36,8 @@ test('even with no backend at all something useful is copied', async () => {
         invoke: async () => { throw new Error('no backend'); },
         writeClipboard: async (t) => { copied = t; },
     });
-    assert.match(copied, /red row text/);
-    assert.match(copied, /no backend/);
+    assert.equal(copied, "Plugable Chat version: unavailable");
+    assert.doesNotMatch(copied, /no backend/);
 });
 
 test('a clipboard failure is reported, not swallowed', async () => {

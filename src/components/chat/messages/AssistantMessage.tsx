@@ -1,3 +1,4 @@
+import { scalarDiscrepancy } from '../utils/answer-check';
 import { useDisplay } from '../../../store/display';
 import { memo, useMemo, useCallback, type JSX } from 'react';
 import { parseMessageContent } from '../../../lib/response-parser';
@@ -67,6 +68,8 @@ export const AssistantMessage = memo(function AssistantMessage({
         () => textParts.length > 0 && textParts.every((part) => isCodeOnlyBlock(part.content)),
         [textParts, isCodeOnlyBlock]
     );
+    const discrepancy = useMemo(() => turnInProgress ? undefined :
+        scalarDiscrepancy(toolCalls, textParts.map(p => p.content).join(' ')), [turnInProgress, toolCalls, textParts]);
     const hasVisibleText = hasAnyText && !textAllCodeOnly;
     const shouldInlineFallbackToolCalls = toolCalls.length > toolCallPartIndices.length;
     const fallbackInsertAfter = shouldInlineFallbackToolCalls
@@ -230,6 +233,9 @@ export const AssistantMessage = memo(function AssistantMessage({
                 <RagContextBlock chunks={message.ragChunks} />
             )}
             {renderedParts}
+            {discrepancy !== undefined && <p role="status" className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+                The query returned <strong>{discrepancy}</strong>. The answer uses different numbers. Check the result before relying on it.
+            </p>}
             {showNoAnswerNote({
                 hasThink: parsedParts.some((p) => p.type === 'think'),
                 hasMeaningfulText: hasAnyText,

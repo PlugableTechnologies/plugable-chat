@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { invoke } from '../../lib/api';
 import { parseSource } from '../../lib/source-import';
 import { createNewServerConfig, useSettingsStore, type McpServerConfig, type McpTool } from '../../store/settings-store';
@@ -22,6 +22,23 @@ export function Sources() {
     const [saved, remember] = useState('');
     const servers = settings?.mcp_servers ?? [];
     const database = settings?.database_toolbox;
+    const [tables, setTables] = useState<Record<string,number>>({});
+    useEffect(() => {
+        if (!database?.enabled) return;
+        let active = true;
+        invoke<Array<{source_id:string; tables: unknown[]}>>('get_cached_database_schemas')
+            .then(result => {
+                if (active && result) setTables(Object.fromEntries(result.map(s => [s.source_id, s.tables.length])));
+            }).catch(() => { if (active) setTables({}); });
+        return () => { active = false; };
+    }, [database]);
+    useEffect(() => {
+        const state = useSettingsStore.getState();
+        for (const server of settings?.mcp_servers ?? []) {
+            if (server.enabled && !state.serverStatuses[server.id]?.tools)
+                void state.refreshMcpTools(server.id).catch(() => {});
+        }
+    }, [settings?.mcp_servers]);
 
     async function browseDatabase(download = false) {
         wait(true);
@@ -125,9 +142,13 @@ export function Sources() {
             <button className={button} disabled={busy} onClick={() => setSqlite(undefined)}>Cancel</button>
         </div>}
         <p>Use + in chat to attach files, folders, tables or tools. External services may receive data from your questions.</p>
+        {settings?.always_on_rag_paths?.map(path => <button key={path} className={button} onClick={() => setActiveTab('files')}>
+            {path.split(/[\\/]/).pop()} · All chats · Manage
+        </button>)}
         {database?.sources.filter(s => s.id !== 'embedded-demo' || s.enabled).map(s =>
             <button key={s.id} className={button} onClick={() => setActiveTab('databases')}>
-                {s.name} · {s.kind} · {database.enabled && s.enabled ? 'Enabled' : 'Off'} · Manage
+                {s.name} · {s.kind} · {database.enabled && s.enabled ? tables[s.id] === 0 ? 'No tables · Refresh' :
+                    tables[s.id] ? tables[s.id] + ' cached tables' : 'Enabled' : 'Off'} · Manage
             </button>)}
         <div className="flex items-center justify-between">
             <h3 className="font-semibold">Apps and tools (MCP)</h3>
@@ -135,10 +156,22 @@ export function Sources() {
         </div>
         {servers.map(s => {
             const status = serverStatuses[s.id];
-            return <button key={s.id} className={button} onClick={() => setActiveTab('tools')}>
-                {s.name} · {!s.enabled ? 'Off' : status?.connected ? 'Connected' : status?.error ? 'Needs attention' : 'Checking'}
-                {status?.tools && ' · ' + status.tools.length + ' tools'} · Manage
-            </button>;
+            return <div key={s.id} className="source-server border rounded-lg p-3 space-y-2">
+                <div className="flex gap-2 flex-wrap items-center">
+                    <strong className="break-all">{s.name}</strong>
+                    <span>{!s.enabled ? 'Off' : status?.refreshing ? 'Checking…' : status?.error ? 'Needs attention' :
+                        status?.connected ? 'Connected' : 'Checking'}</span>
+                    {s.enabled && status?.lastRefresh && <span className="text-xs">Last discovery {new Date(status.lastRefresh).toLocaleTimeString()}</span>}
+                    {s.enabled && <button className={button} disabled={status?.refreshing}
+                        onClick={() => useSettingsStore.getState().testConnection(s.id)}>Reconnect</button>}
+                    <button className={button} onClick={() => setActiveTab('tools')}>Manage</button>
+                </div>
+                {s.enabled && status?.error && <p className="text-red-700">Check the server, then reconnect. No previous calls will be sent again.</p>}
+                {s.enabled && !!status?.tools?.length && <details>
+                    <summary>{status.tools.length} {status.tools.length === 1 ? 'tool' : 'tools'}</summary>
+                    {status.tools.map(t => <p key={t.name}><strong>{t.name}</strong> {t.description}</p>)}
+                </details>}
+            </div>;
         })}
         {saved && <p role="status">{saved} connected. Attach a tool with + in chat and ask what it can do.</p>}
         <fieldset disabled={busy || !!review} className="space-y-3">

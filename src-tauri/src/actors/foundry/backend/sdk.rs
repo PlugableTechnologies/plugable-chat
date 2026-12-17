@@ -31,6 +31,18 @@ use super::{
 };
 use crate::protocol::{CachedModel, CatalogModel, CatalogModelRuntime, ChatMessage, ModelFamily};
 
+// Two independent Apple Silicon runs died in native generation on the same turn.
+// A Rust error handler cannot recover from a signal raised inside ONNX Runtime.
+fn unsafe_mac_variant(id: &str, apple_silicon: bool) -> bool {
+    apple_silicon && id.eq_ignore_ascii_case("qwen3.5-4b-generic-gpu:4")
+}
+
+pub(crate) fn blocked_variant(id: &str) -> bool {
+    unsafe_mac_variant(id, cfg!(all(target_os = "macos", target_arch = "aarch64")))
+}
+
+pub(crate) const MAC_GPU_REMEDY: &str = "This Qwen GPU build can crash on Apple Silicon. Select the Qwen 3.5 4B CPU version or Phi-4 Mini in Models.";
+
 /// True only when WebGPU is the sole non-CPU execution provider. Windows hosts list WebGPU
 /// alongside CUDA/DirectML, and there the vision-model bug does not apply.
 fn webgpu_is_only_gpu_ep<'a>(names: impl Iterator<Item = &'a str>) -> bool {
@@ -149,11 +161,14 @@ impl SdkBackend {
     async fn model(&self, id: &str) -> Result<std::sync::Arc<foundry_local_sdk::Model>, String> {
         let catalog = self.manager.catalog();
         let variant_err = match catalog.get_model_variant(id).await {
-            Ok(m) => return Ok(m),
+            Ok(m) if !blocked_variant(&m.info().id) || m.info().id.eq_ignore_ascii_case(id) => return Ok(m),
+            Ok(_) => MAC_GPU_REMEDY.to_string(),
             Err(e) => e.to_string(),
         };
         if let Ok(m) = catalog.get_model(id).await {
-            return Ok(m);
+            if !blocked_variant(&m.info().id) {
+                return Ok(m);
+            }
         }
 
         let wanted = id.to_lowercase();
@@ -165,6 +180,7 @@ impl SdkBackend {
                 m.name.to_lowercase().contains(&wanted) || m.alias.to_lowercase().contains(&wanted)
             })
             .collect();
+        candidates.retain(|m| !blocked_variant(&m.name));
         candidates.sort_by_key(variant_preference_key);
         match candidates.first() {
             Some(best) => catalog
@@ -726,9 +742,12 @@ impl FoundryBackend for SdkBackend {
                     // crash during generation on the WebGPU EP (upstream onnxruntime-genai bug).
                     // We still offer them — the UI shows a "may not run here" badge so the user
                     // can install and try at their own discretion.
-                    let incompatible =
-                        gpu_ep_is_webgpu && device_type == "GPU" && task == "vision-language-chat";
-                    let incompatible_reason = if incompatible {
+                    let blocked = blocked_variant(&info.id);
+                    let incompatible = blocked ||
+                        (gpu_ep_is_webgpu && device_type == "GPU" && task == "vision-language-chat");
+                    let incompatible_reason = if blocked {
+                        Some(MAC_GPU_REMEDY.to_string())
+                    } else if incompatible {
                         Some("May not run on this device — vision models can fail on the WebGPU runtime (upstream onnxruntime-genai bug)".to_string())
                     } else {
                         None
@@ -793,6 +812,9 @@ impl FoundryBackend for SdkBackend {
             .model(model)
             .await
             .map_err(BackendError::Server)?;
+        if blocked_variant(&m.info().id) {
+            return Err(BackendError::Server(MAC_GPU_REMEDY.into()));
+        }
         // A load failure here is deterministic per (model, runtime) — classify as Server so
         // the actor records it in the version-keyed blocklist.
         m.load().await.map_err(|e| BackendError::classify_load(e.to_string()))
@@ -944,6 +966,10 @@ impl SdkBackend {
                 return outcome;
             }
         };
+        if blocked_variant(&model.info().id) {
+            outcome.error = Some(BackendError::Server(MAC_GPU_REMEDY.into()));
+            return outcome;
+        }
         if !model.is_loaded().await.unwrap_or(false) {
             if let Err(e) = model.load().await {
                 outcome.error = Some(BackendError::classify_load(e.to_string()));
@@ -1094,6 +1120,16 @@ impl SdkBackend {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn crash_guard_is_scoped_to_the_reproduced_mac_gpu_build() {
+        let id = "qwen3.5-4b-generic-gpu:4";
+        assert!(super::unsafe_mac_variant(id, true));
+        assert!(!super::unsafe_mac_variant(id, false));
+        for other in ["qwen3.5-4b-generic-cpu:3", "qwen3.5-4b-generic-gpu:5", "phi-4-mini-instruct-generic-gpu:5"] {
+            assert!(!super::unsafe_mac_variant(other, true));
+        }
+    }
+
     fn variant(name: &str, device: &str, ep: &str, size: u64) -> CatalogModel {
         CatalogModel {
             name: name.to_string(),

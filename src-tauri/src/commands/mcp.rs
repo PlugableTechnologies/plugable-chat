@@ -367,3 +367,19 @@ pub async fn call_mcp_tool_directly(
 
     Ok(chat_id_return)
 }
+
+/// Recovery performs discovery only. A possibly completed tool call must never be replayed here.
+#[tauri::command]
+pub async fn refresh_mcp_server(
+    server_id: String,
+    settings_state: State<'_, SettingsState>,
+    handles: State<'_, ActorHandles>,
+) -> Result<Vec<McpTool>, String> {
+    let config = settings_state.settings.read().await.mcp_servers.iter()
+        .find(|s| s.id == server_id && s.enabled)
+        .cloned().ok_or_else(|| "Enable this connection before refreshing.".to_owned())?;
+    let (tx, rx) = oneshot::channel();
+    handles.mcp_host_tx.send(McpHostMsg::RefreshServer { config, respond_to: tx })
+        .await.map_err(|e| e.to_string())?;
+    rx.await.map_err(|_| "MCP host stopped.".to_owned())?
+}

@@ -44,7 +44,7 @@ export const createRagSlice: StateCreator<
         if (state.attachedPaths.includes(path) || state.ragIndexedFiles.includes(path)) {
             return;
         }
-        console.log(`[ChatStore] Adding attachment and indexing immediately: ${path}`);
+
         
         // Add path to attachedPaths
         set((s) => ({ attachedPaths: [...s.attachedPaths, path] }));
@@ -58,10 +58,11 @@ export const createRagSlice: StateCreator<
                 startTime: Date.now(),
             }
         } as any);
+        const pathsToIndex = get().attachedPaths;
         try {
-            // Get the paths we're about to index
-            const pathsToIndex = get().attachedPaths;
             const result = await invoke<RagIndexResult>('process_rag_documents', { paths: pathsToIndex });
+            // A switch or removal replaces the path list while indexing is in flight.
+            if (pathsToIndex !== get().attachedPaths) return;
             console.log(`[ChatStore] RAG indexing complete: ${result.total_chunks} chunks from ${result.files_processed} files`);
 
             // Check for errors
@@ -111,7 +112,10 @@ export const createRagSlice: StateCreator<
             } as any));
         } catch (e: any) {
             console.error('[ChatStore] RAG processing failed:', e);
-            set({ isIndexingRag: false, operationStatus: null } as any);
+            if (pathsToIndex !== get().attachedPaths) return;
+            set({ isIndexingRag: false, attachedPaths: [], operationStatus: {
+                type:'error', message:'Could not index the selected files. Check the format and try again.', startTime:Date.now()
+            } } as any);
         }
     },
     

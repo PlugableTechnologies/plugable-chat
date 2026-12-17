@@ -98,6 +98,7 @@ export const InputBar = ({
                     store.openSettings();
                 }}>Sources</button>
                 <textarea
+                    aria-label="Message"
                     data-testid="chat-input-textarea"
                     ref={textareaRef}
                     className={`chat-input-textarea min-w-0 flex-1 bg-transparent text-gray-700 resize-none focus:outline-none focus:ring-0 focus:border-none max-h-[200px] overflow-y-auto placeholder:text-gray-400 font-normal text-[15px] leading-6 border-none py-1 ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}

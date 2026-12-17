@@ -304,40 +304,28 @@ pub async fn test_network_connection(network: Option<crate::network_settings::Ne
     Ok(host_check_views(&check_host_reachability_with(n.https_proxy, extra).await))
 }
 
-/// Everything support needs in one block of text: versions, machine facts, the GPU view from both
-/// sides, and the last lines of the app log. Written to the logs folder as well.
+/// Support copies are allowlisted. Logs, proxy errors and displayed messages may contain source data.
 #[tauri::command]
 pub async fn get_support_bundle(extra: Option<String>) -> Result<String, String> {
-    // A blocked host (the rc16 failure) is invisible in the log tail; ask each one directly.
-    let reachability = format_host_checks(&check_host_reachability().await);
+    let _ = extra;
+    let checks = check_host_reachability().await;
     tokio::task::spawn_blocking(move || {
         let report = crate::preflight::build_report_blocking();
-        let mut text = crate::preflight::format_report(&report);
-        if let Some(extra) = extra.filter(|e| !e.trim().is_empty()) {
-            text.push_str("\n\nWhat the app showed:\n");
-            text.push_str(extra.trim());
-        }
-        text.push_str("\n\n");
-        text.push_str(&reachability);
-        let tail = crate::app_log::tail(60);
-        if !tail.is_empty() {
-            text.push_str("\n\nRecent log:\n");
-            text.push_str(&tail.join("\n"));
-        }
-        // The engine's reason for skipping a provider is only in its own log.
-        let engine_dir = crate::app_log::engine_log_dir();
-        match crate::app_log::engine_log_excerpt_in(&engine_dir, 40) {
-            Some((path, lines)) => {
-                text.push_str(&format!("\n\nModel engine log ({}):\n", path.display()));
-                text.push_str(if lines.is_empty() { "(no provider or error lines)" } else { "" });
-                text.push_str(&lines.join("\n"));
-            }
-            None => text.push_str(&format!("\n\nModel engine log: nothing written in {}", engine_dir.display())),
+        let mut text = format!(
+            "PLUGABLE CHAT SUPPORT DETAILS\n{}\nPlatform: {} {}\nRAM (MB): {:?}\nData folder writable: {}\nFree space (MB): {:?}\nGPU adapters detected: {}\nVisual C++ runtime: {:?}\nProvider library count: {}",
+            report.version.report_lines(), std::env::consts::OS, std::env::consts::ARCH, report.ram_mb,
+            report.data_dir.writable, report.data_dir.free_mb, report.adapters.adapters.len(),
+            report.vcpp_installed, report.provider_dlls.len()
+        );
+        for (i, check) in checks.iter().enumerate() {
+            let result = match &check.outcome {
+                HostOutcome::Reachable { status, millis } => format!("HTTP {status} ({millis} ms)"),
+                HostOutcome::Failed { .. } => "unreachable".to_string(),
+            };
+            text.push_str(&format!("\nNetwork check {}: {result}", i + 1));
         }
         text
-    })
-    .await
-    .map_err(|e| format!("could not collect support details: {e}"))
+    }).await.map_err(|_| "Could not collect support details.".to_owned())
 }
 
 /// Run the embedding-model start-up again (download included) after it failed.

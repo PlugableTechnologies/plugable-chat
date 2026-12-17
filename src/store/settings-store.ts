@@ -98,6 +98,8 @@ export interface AlwaysOnTableConfig {
 
 // Connection status for MCP servers
 export interface McpServerStatus {
+    lastRefresh?: number;
+    refreshing?: boolean;
     connected: boolean;
     error?: string;
     tools?: McpTool[];
@@ -601,7 +603,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
             console.error('[SettingsStore] Failed to update database_toolbox config:', e);
             const message = `Failed to save: ${e?.message || e}`;
             set({
-                settings: get().settings,
+                settings: currentSettings,
                 error: message,
             });
             throw new Error(message);
@@ -766,25 +768,24 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         }
     },
 
-    testConnection: async (serverId: string) => {
+    testConnection: async (serverId) => {
+        const enabled = () => get().settings?.mcp_servers.some(s => s.id === serverId && s.enabled);
+        if (!enabled() || get().serverStatuses[serverId]?.refreshing) return false;
+        const update = (patch: Partial<McpServerStatus>) => set(state => !enabled() ? {} : ({
+            serverStatuses: { ...state.serverStatuses, [serverId]: {
+                ...(state.serverStatuses[serverId] ?? {connected:false}), ...patch
+            } }
+        }));
+        update({ refreshing: true });
         try {
-            const result = await invoke<boolean>('test_mcp_connection', { serverId });
-            set(state => ({
-                serverStatuses: {
-                    ...state.serverStatuses,
-                    [serverId]: { connected: result }
-                }
-            }));
-            return result;
-        } catch (e: any) {
-            console.error('[SettingsStore] Connection test failed:', e);
-            set(state => ({
-                serverStatuses: {
-                    ...state.serverStatuses,
-                    [serverId]: { connected: false, error: e.message || String(e) }
-                }
-            }));
+            const tools = await invoke<McpTool[]>('refresh_mcp_server', { serverId });
+            update({ connected: true, tools, lastRefresh: Date.now(), error: undefined });
+            return true;
+        } catch {
+            update({ connected: false, error: 'Could not reconnect. Check the address or program, then retry.' });
             return false;
+        } finally {
+            update({ refreshing: false });
         }
     },
 
@@ -794,7 +795,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
             set(state => ({
                 serverStatuses: {
                     ...state.serverStatuses,
-                    [serverId]: { ...(state.serverStatuses[serverId] || { connected: true }), tools, error: undefined }
+                    [serverId]: { ...state.serverStatuses[serverId], connected: true, tools, lastRefresh: Date.now(), error: undefined }
                 }
             }));
             return tools;

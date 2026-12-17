@@ -2312,6 +2312,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             choose_sqlite_source,
+            prepare_chicago_sample,
             get_toolbox_install_status,
             install_toolbox,
             search_history,
@@ -2387,6 +2388,7 @@ pub fn run() {
             set_selected_direct_tool,
             call_mcp_tool_directly,
             execute_mcp_tool,
+            refresh_mcp_server,
             get_mcp_server_status,
             get_all_mcp_tool_descriptions,
             test_mcp_server_config,

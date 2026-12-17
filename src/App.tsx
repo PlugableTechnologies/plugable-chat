@@ -122,6 +122,31 @@ function App() {
     const unlistenToolsChanged = listen("mcp-tools-changed", () => { void fetchDirectTools(); });
     return () => { void unlistenToolsChanged.then((unlisten) => unlisten()).catch(() => {}); };
   }, [fetchDirectTools]);
+  useEffect(() => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let generation = 0;
+    const recover = () => {
+      clearTimeout(retry);
+      const run = ++generation;
+      const ids = useSettingsStore.getState().settings?.mcp_servers
+        .filter(s => s.enabled && s.transport.type === 'http').map(s => s.id) ?? [];
+      const attempt = async (pending: string[], remaining: number) => {
+        if (run !== generation || !navigator.onLine) return;
+        const failed: string[] = [];
+        for (const id of pending) {
+          if (generation !== run) return;
+          if (useChatStore.getState().assistantStreamingActive ||
+              !await useSettingsStore.getState().testConnection(id)) failed.push(id);
+        }
+        if (failed.length && remaining && run === generation)
+          retry = setTimeout(() => void attempt(failed, remaining - 1), 3000);
+      };
+      if (ids.length) void attempt(ids, 2);
+    };
+    window.addEventListener('online', recover);
+    return () => { generation++; clearTimeout(retry); window.removeEventListener('online', recover); };
+  }, []);
+
   // --open-settings and --select-tool: a launch that arrives with the screen already in the state a screenshot needs,
   // so nobody has to click on an unattended box. State only: neither is saved.
   const launchOverridesLoaded = useChatStore((s) => s.launchOverridesLoaded);

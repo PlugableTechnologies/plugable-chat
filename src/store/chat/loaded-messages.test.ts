@@ -35,3 +35,11 @@ test('text that is not JSON, or not a list, loads as an empty chat and says it s
     assert.deepEqual(parseSavedMessages('{"half": '), { messages: [], skipped: 1 });
     assert.deepEqual(parseSavedMessages('{"role":"user"}'), { messages: [], skipped: 1 });
 });
+
+test('legacy message IDs stay stable within a chat and differ across chats', () => {
+    const transcript = JSON.stringify([{role:'user',content:'one'}, {role:'assistant',content:'two',id:'saved-id'}]);
+    const ids = (when: number, chat: string) => parseSavedMessages(transcript, when, chat).messages.map(m => m.id);
+    assert.deepEqual(ids(10,'chat-a'), ids(20,'chat-a'));
+    assert.notEqual(ids(10,'chat-a')[0],ids(10,'chat-b')[0]);
+    assert.equal(ids(20,'chat-a')[1],'saved-id');
+});

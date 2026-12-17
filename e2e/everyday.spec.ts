@@ -1,6 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
 import { openApp, callsTo, emit } from './support/tauri-mock';
 
+import catalog from '../scripts/ci/journeys.json' with { type: 'json' };
+
+test.beforeEach(async ({}, info) => {
+    const id = info.title.split(' ')[0];
+    const scenario = catalog.scenarios[id as keyof typeof catalog.scenarios];
+    expect(scenario, 'Missing journey ' + id).toBeDefined();
+    info.annotations.push({ type: 'browser coverage', description: id + ' · ' + scenario.expected });
+});
+
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 test('SETUP-01 draft during setup without a welcome conversation', async ({ page }) => {
     await openApp(page, { startup: 'failed-while-downloading' });
@@ -97,6 +106,9 @@ test('CHAT-02 regenerate forks the transcript without the old reply or hidden re
     const request = (await callsTo(page,'chat'))[0].args;
     expect(request).toMatchObject({ message:'Question', history:[] });
     expect(request).not.toMatchObject({ chatId:'original' });
+    await expect(button(page,'Original · Old question')).toBeVisible();
+    await button(page,'Original · Old question').click();
+    await expect(page.getByRole('navigation',{name:'Conversation versions'})).toContainText('Branch 1');
     expect(await callsTo(page,'get_system_prompt_preview')).toHaveLength(0);
 });
 
@@ -114,4 +126,90 @@ test('DB-01 inspect SQLite tables before testing and enabling a connection', asy
     expect((await callsTo(page,'update_database_toolbox_config'))[0].args).toMatchObject({
         config: { enabled:true, sources:[{kind:'sqlite',name:'Books',enabled:true,auto_approve_tools:false}] }
     });
+});
+
+test('MCP-03 online recovery refreshes a remote connection without repeating a tool call', async ({page}) => {
+    await openApp(page, {
+        responses: {
+            get_settings: {mcp_servers:[{id:'remote',name:'Books',enabled:true,transport:{type:'http',url:'https://example.org/mcp'},args:[],env:{}}],
+                database_toolbox:{enabled:false,sources:[]}, always_on_rag_paths:[], always_on_builtin_tools:[],always_on_mcp_tools:[],always_on_tables:[]},
+            refresh_mcp_server:[{name:'lookup',description:'Look up a book'}]
+        }
+    });
+    await page.locator('.sidebar-sources-button').click();
+    await expect(button(page,'Reconnect')).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.getByText('1 tool')).toBeVisible();
+    expect(await callsTo(page,'refresh_mcp_server')).toHaveLength(1);
+    expect(await callsTo(page,'call_mcp_tool_directly')).toHaveLength(0);
+    expect(await callsTo(page,'execute_mcp_tool')).toHaveLength(0);
+});
+
+test('SETUP-05 Chicago sample configuration is prepared only on request', async ({page}) => {
+    await openApp(page, { responses: { prepare_chicago_sample: {
+        id:'embedded-demo', name:'Chicago Crimes Demo', kind:'sqlite', transport:{type:'stdio'},
+        args:[], env:{}, enabled:false
+    } } });
+    await button(page, 'Try sample data').click();
+    await expect(button(page, 'Add Chicago sample')).toBeVisible();
+    expect(await callsTo(page,'prepare_chicago_sample')).toHaveLength(0);
+    await button(page, 'Add Chicago sample').click();
+    await expect(page.getByText('Chicago Crimes Demo', {exact:true})).toBeVisible();
+    await expect(button(page, 'Add Chicago sample')).toHaveCount(0);
+    expect(await callsTo(page,'prepare_chicago_sample')).toHaveLength(1);
+    expect(await callsTo(page,'update_database_toolbox_config')).toHaveLength(0);
+});
+
+test('HISTORY-01 restore from Trash and undo without deleting the original', async ({page}) => {
+    await openApp(page, {responses:{get_all_chats:[{id:'saved',title:'Juniper',preview:'',pinned:false,score:0}]}});
+    await button(page,'Options for Juniper').click();
+    await button(page,'Delete').click();
+    await expect(button(page,'Juniper')).toHaveCount(0);
+    await button(page,'Undo').click();
+    await button(page,'Options for Juniper').click();
+    await button(page,'Delete').click();
+    await page.reload();
+    await button(page,'Trash (1)').click();
+    await button(page,'Restore').click();
+    await expect(button(page,'Juniper')).toBeVisible();
+    expect(await callsTo(page,'delete_chat')).toHaveLength(0);
+});
+
+test('FILE-02 dropped spreadsheet requires review and a restored draft does not reread it silently', async ({page}) => {
+    const path = '/fixtures/orders.csv';
+    await openApp(page, {responses:{parse_tabular_headers:{
+        file_name:'orders.csv', file_path:path, headers:['amount'], row_count:2
+    }}});
+    await page.getByLabel('Message', {exact:true}).fill('Total the orders');
+    await emit(page, 'tauri://drag-drop', {paths:[path]});
+    await expect(page.getByText(path)).toBeVisible();
+    expect(await callsTo(page,'parse_tabular_headers')).toHaveLength(0);
+    await button(page,'Review and attach files').click();
+    await expect(page.locator('.tabular-file-pill')).toContainText('2 rows');
+    await page.reload();
+    await expect(page.getByText(path)).toBeVisible();
+    await expect(page.getByLabel('Message',{exact:true})).toHaveValue('Total the orders');
+    expect(await callsTo(page,'parse_tabular_headers')).toHaveLength(0);
+    await button(page,'Review and attach files').click();
+    await page.getByTitle('Remove orders.csv').click();
+    await page.reload();
+    await expect(button(page,'Review and attach files')).toHaveCount(0);
+});
+
+test('FILE-01 inspect retrieved passages and catch mismatched scalar answers', async ({page}) => {
+    await openApp(page, {responses:{
+        get_all_chats:[{id:'source',title:'Check answer',preview:'',pinned:false,score:0}],
+        load_chat:JSON.stringify([
+            {role:'user',content:'How many books?'},
+            {role:'assistant',content:'117 books.', ragChunks:[
+                {source_file:'/fixtures/books.md', id:'passage', chunk_index:2, content:'Juniper owns 17 books.',score:0.91}
+            ], toolCalls:[{id:'1',tool:'sql_select',server:'builtin',arguments:{},isError:false,
+                result:JSON.stringify({success:true,columns:['total'],rows:[[17]],row_count:1})}]}
+        ])
+    }});
+    await button(page,'Check answer').click();
+    await expect(page.getByText(/The query returned 17/)).toBeVisible();
+    await page.getByText(/1 document chunk used/).click();
+    await page.getByText('books.md · passage 3').click();
+    await expect(page.getByText('Juniper owns 17 books.')).toBeVisible();
 });

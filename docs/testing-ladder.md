@@ -174,10 +174,13 @@ Run the packaged app on each target with the model ID reported by that installat
 node scripts/ci/desktop-journeys.mjs "$APP_EXECUTABLE" smoke "$MODEL_ID"
 node scripts/ci/desktop-journeys.mjs "$APP_EXECUTABLE" continuity "$MODEL_ID"
 node scripts/ci/desktop-journeys.mjs "$APP_EXECUTABLE" quality "$MODEL_ID"
+node scripts/ci/desktop-journeys.mjs "$APP_EXECUTABLE" Chicago "$MODEL_ID"
 npm run test:e2e -- --repeat-each=3 --retries=0
 ~~~
 
-The runner prints the location of the report, the executable SHA-256, architecture, model and failed expectations. The continuity run requires ten correct replies in the same conversation. The quality run requires at least 48 of 50 strict answers in independent conversations, all turns completed and no tool calls. These are synthetic questions about arithmetic, extraction and following instructions. Use the existing Chicago and MCP scenarios separately to evaluate tool use. Keep the raw reply file local.
+The runner allows six minutes for startup and the first reply, then three minutes between completed turns. Timeout fails the suite and stops only the child process it launched. The runner prints the location of the report, the executable SHA-256, architecture, model and failed expectations. The continuity run requires ten correct replies in the same conversation. The quality run requires at least 48 of 50 strict answers in independent conversations, all turns completed and no tool calls. These are synthetic questions about arithmetic, extraction and following instructions. Use the existing Chicago and MCP scenarios separately to evaluate tool use. Keep the raw reply file local.
+
+The Chicago suite uses the seven existing reference prompts. It checks each answer and requires the expected labels and numeric values in a successful SQL result summary. Review the actual result rows for correct associations and any unsupported extra claims. A truncated summary may require investigation. Missing evidence is a failure. With Toolbox on PATH, full local preflight also exercises the actual MCP process against a temporary read-only SQLite file.
 
 | Journey | Local automated evidence | Additional release requirement |
 |---|---|---|

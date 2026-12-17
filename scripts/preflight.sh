@@ -65,6 +65,7 @@ run "signing script tests" node --test scripts/sign-windows.test.mjs
 run "cargo check (all targets, locked)" cargo check --locked --all-targets --manifest-path src-tauri/Cargo.toml
 if [ "$QUICK" = 0 ]; then
   run "Rust unit tests" cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+  optional toolbox "live SQLite discovery and read-only queries" cargo test --locked --manifest-path src-tauri/Cargo.toml --lib live_sqlite_toolbox -- --ignored
 fi
 
 # 5. Workflows and scripts.

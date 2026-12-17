@@ -19,10 +19,12 @@ export const RagContextBlock = ({ chunks }: RagContextBlockProps) => {
             <div className="space-y-2">
                 {chunks.map((chunk, idx) => (
                     <div key={chunk.id || idx}>
-                        <div className="font-mono text-gray-500">
-                            {chunk.source_file} · {(chunk.score * 100).toFixed(0)}% match
-                        </div>
-                        <p className="mt-0.5 whitespace-pre-wrap text-gray-500">{chunk.content}</p>
+                        <details>
+                            <summary className="cursor-pointer text-gray-700" title={chunk.source_file}>
+                                {chunk.source_file.split(/[\\/]/).pop()} · passage {chunk.chunk_index + 1}
+                            </summary>
+                            <p className="mt-0.5 whitespace-pre-wrap text-gray-700">{chunk.content}</p>
+                        </details>
                     </div>
                 ))}
             </div>

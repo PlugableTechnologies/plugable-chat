@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "requiredPlatforms": [
+    "windows-x64",
+    "macos-arm64"
+  ],
+  "scenarios": {
+    "SETUP-01": {
+      "fixture": "fresh profile",
+      "expected": "Draft while downloading and reach first answer without setup help in history"
+    },
+    "SETUP-02": {
+      "fixture": "fresh preferences",
+      "expected": "Developer controls start hidden and preferences survive restart"
+    },
+    "SETUP-03": {
+      "fixture": "launch overrides",
+      "expected": "Overrides leave saved preferences unchanged"
+    },
+    "SETUP-04": {
+      "fixture": "interrupted download",
+      "expected": "Resume after interruption and load a verified model"
+    },
+    "CHAT-01": {
+      "fixture": "ordinary and temporary chats",
+      "expected": "Only ordinary drafts survive restart"
+    },
+    "CHAT-02": {
+      "fixture": "two exchanges",
+      "expected": "Edit and regenerate preserve both branches after restart"
+    },
+    "CHAT-03": {
+      "fixture": "long response",
+      "expected": "Stop retains partial answer and retry preserves the question without duplication"
+    },
+    "HISTORY-01": {
+      "fixture": "two saved conversations",
+      "expected": "Rename, pin, search, archive, restore and reopen"
+    },
+    "FILE-01": {
+      "fixture": "document containing Juniper 17",
+      "expected": "Answer 17 with a link to the exact passage"
+    },
+    "FILE-02": {
+      "fixture": "CSV with amounts 12 and 5",
+      "expected": "Calculate 17 and export matching CSV"
+    },
+    "FILE-03": {
+      "fixture": "temporary folder",
+      "expected": "Add, replace and remove a file without stale answers"
+    },
+    "DB-01": {
+      "fixture": "SQLite Books",
+      "expected": "Discover tables, select one and return the correct count"
+    },
+    "DB-02": {
+      "fixture": "remote SQL sandbox",
+      "expected": "Discover schema and reject writes on all paths"
+    },
+    "MCP-01": {
+      "fixture": "local Books server",
+      "expected": "Preview before launch, discover and call lookup"
+    },
+    "MCP-02": {
+      "fixture": "invalid server",
+      "expected": "Keep input and recover without replacing live configuration"
+    },
+    "MCP-03": {
+      "fixture": "interrupted remote call",
+      "expected": "Reconnect, continue chatting and never replay an uncertain operation"
+    },
+    "MCP-04": {
+      "fixture": "authenticated remote fixture",
+      "expected": "Sign in, discover and call lookup"
+    },
+    "MCP-05": {
+      "fixture": "counting tool",
+      "expected": "Reject then approve and observe exactly one execution"
+    },
+    "OFFLINE-01": {
+      "fixture": "cached model",
+      "expected": "Restart offline and answer a local file question"
+    },
+    "MODEL-01": {
+      "fixture": "unavailable model",
+      "expected": "Recover with fallback or an actionable remedy"
+    },
+    "UPGRADE-01": {
+      "fixture": "prior supported install",
+      "expected": "Retain history, preferences, credentials and connections"
+    },
+    "PRIVACY-01": {
+      "fixture": "unique marker",
+      "expected": "No temporary history, index, cross-chat leakage or markers in diagnostics"
+    },
+    "ACCESS-01": {
+      "fixture": "keyboard and enlarged text",
+      "expected": "Reach chat and connect a source with accessible labels"
+    },
+    "INSTALL-01": {
+      "fixture": "signed packages",
+      "expected": "Install, update, repair where available, uninstall and reinstall"
+    },
+    "MODEL-02": {
+      "fixture": "smoke",
+      "expected": "Return 23 for 17 plus 6"
+    },
+    "MODEL-03": {
+      "fixture": "continuity",
+      "expected": "Return ten correct replies in a single chat"
+    },
+    "MODEL-04": {
+      "fixture": "quality",
+      "expected": "Complete all 50 with at least 48 exact answers and no tools"
+    },
+    "MODEL-05": {
+      "fixture": "Chicago",
+      "expected": "Answer all seven reference questions correctly"
+    },
+    "SOAK-01": {
+      "fixture": "mixed workload",
+      "expected": "Complete two hours without crashes or stuck turns"
+    },
+    "SETUP-05": {
+      "fixture": "fresh database settings",
+      "expected": "Prepare the Chicago sample only on request and leave it inactive until enabled"
+    }
+  }
+}

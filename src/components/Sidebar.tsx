@@ -70,7 +70,7 @@ function ChatItem({
                     className="flex-1 bg-white border border-gray-300 rounded px-1 py-0.5 text-sm focus:outline-none focus:border-blue-500"
                 />
             ) : (
-                <span className="truncate flex-1">{chat.title || "Untitled Chat"}</span>
+                <button className="truncate flex-1 text-left">{chat.title || "Untitled Chat"}</button>
             )}
 
             {isRunning && (
@@ -80,13 +80,14 @@ function ChatItem({
             {/* Menu Button and Dropdown - wrapped in ref for click-outside detection */}
             <div 
                 ref={isMenuOpen ? menuRef : undefined}
-                className={`absolute right-2 opacity-0 group-hover:opacity-100 transition-opacity ${isMenuOpen ? 'opacity-100' : ''}`}
+                className={`absolute right-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity ${isMenuOpen ? 'opacity-100' : ''}`}
             >
                 <button
                     onClick={(e) => {
                         e.stopPropagation();
                         onMenuToggle(isMenuOpen ? null : chat.id);
                     }}
+                    aria-label={'Options for ' + (chat.title || 'Untitled Chat')}
                     onMouseDown={(e) => e.stopPropagation()}
                     className="p-1 hover:bg-gray-300 rounded text-gray-500 hover:text-gray-900"
                 >
@@ -120,6 +121,7 @@ function ChatItem({
                         </button>
                         <div className="h-px bg-gray-100 my-1"></div>
                         <button
+                            disabled={isRunning}
                             onClick={async (e) => {
                                 e.stopPropagation();
                                 e.preventDefault();
@@ -192,7 +194,38 @@ export function Sidebar({ className = "" }: SidebarProps) {
         setArchive(next);
         setMenuOpenId(null);
     };
+    const [trash, setTrash] = useState<string[]>(() => {
+        try {
+            const saved = JSON.parse(localStorage.getItem('chat.trash') || '[]');
+            return Array.isArray(saved) ? saved.filter(id => typeof id === 'string') : [];
+        } catch { return []; }
+    });
+    const [trashOpen, showTrash] = useState(false);
+    const [undoId, setUndoId] = useState<string>();
+    const changeTrash = (id: string, remove: boolean) => {
+        const next = remove ? trash.filter(key => key !== id) : [...trash, id];
+        try { localStorage.setItem('chat.trash', JSON.stringify(next)); }
+        catch {
+            useChatStore.setState({backendError:'Could not update Trash. Check local storage.'});
+            return;
+        }
+        if (!remove && id === currentChatId) {
+            const state = useChatStore.getState();
+            const stash = stashStreamingOnLeave(state, null);
+            if (stash) useChatStore.setState(stash);
+            state.setCurrentChatId(null);
+            useChatStore.setState({chatMessages:[]});
+        }
+        setTrash(next);
+        setUndoId(remove ? undefined : id);
+    };
     const handleDelete = async (id: string) => {
+        if (id === streamingChatId) return;
+        if (!trash.includes(id)) {
+            changeTrash(id, false);
+            setMenuOpenId(null);
+            return;
+        }
         setPendingDelete(id);
         setMenuOpenId(null);
     };
@@ -206,7 +239,7 @@ export function Sidebar({ className = "" }: SidebarProps) {
     const isShowingRelevance =
         relevanceResults !== null && chatInputValue.trim().length >= 3;
     const displayChats = (isShowingRelevance && !search && !showArchive ? relevanceResults : history)
-        .filter(c => archive.includes(c.id) === showArchive &&
+        .filter(c => !trash.includes(c.id) && archive.includes(c.id) === showArchive &&
             (c.title + ' ' + c.preview).toLowerCase().includes(search.trim().toLowerCase()));
     
     const pinnedChats = displayChats.filter(c => c.pinned);
@@ -246,13 +279,26 @@ export function Sidebar({ className = "" }: SidebarProps) {
                 <input type="search" className="sidebar-search w-full rounded-lg px-3 py-2 mb-2 bg-white" aria-label="Search chats" placeholder="Search chats" value={search} onChange={e => setSearch(e.target.value)} />
                 <button className="sidebar-archive mb-4 text-xs" onClick={() => setShowArchive(!showArchive)}>{showArchive ? 'Back to chats' : 'Archived (' + archive.length + ')'}</button>
                 {currentChatId && !currentChatId.startsWith("temporary-") && <button className="ml-3 text-xs" onClick={() => toggleArchive(currentChatId)}>{archive.includes(currentChatId) ? 'Unarchive chat' : 'Archive chat'}</button>}
+                {undoId && <div role="status" className="text-xs mb-2">Moved to Trash. <button className="underline" onClick={() => changeTrash(undoId, true)}>Undo</button></div>}
+                {trash.length > 0 && <button className="text-xs block mb-2" aria-expanded={trashOpen} onClick={() => showTrash(!trashOpen)}>Trash ({trash.length})</button>}
+                {trashOpen && trash.length > 0 && <div className="mb-3 text-xs">
+                    Chats stay on this device until permanently deleted.
+                    {history.filter(c => trash.includes(c.id)).map(c => <div className="my-2" key={c.id}>
+                        <div className="truncate">{c.title}</div>
+                        <button className="underline mr-2" onClick={() => changeTrash(c.id, true)}>Restore</button>
+                        <button disabled={streamingChatId === c.id} className="underline" onClick={() => handleDelete(c.id)}>Delete forever</button>
+                    </div>)}
+                </div>}
                 {pendingDelete && <div role="alert" className="mb-3 bg-white rounded-lg p-3">
                     Delete {history.find(c => c.id === pendingDelete)?.title || 'this chat'} permanently?
                     <div className="flex gap-3 mt-2">
                         <button onClick={() => setPendingDelete(null)}>Cancel</button>
-                        <button className="text-red-700" onClick={() => {
-                            void deleteChat(pendingDelete);
-                            if (archive.includes(pendingDelete)) toggleArchive(pendingDelete);
+                        <button className="text-red-700" disabled={streamingChatId === pendingDelete} onClick={async () => {
+                            await deleteChat(pendingDelete);
+                            if (!useChatStore.getState().history.some(c => c.id === pendingDelete)) {
+                                changeTrash(pendingDelete, true);
+                                if (archive.includes(pendingDelete)) toggleArchive(pendingDelete);
+                            }
                             setPendingDelete(null);
                         }}>Delete permanently</button>
                     </div>

@@ -1345,7 +1345,7 @@ pub fn ensure_dev_test_server(settings: &mut AppSettings) {
 
 const DEV_TEST_SERVER_ID: &str = "mcp-test-server";
 
-/// Ensure the default demo database exists in settings (for migration), and that the dev test
+/// Maintain existing sample connections without seeding new ones. Ensure the dev test
 /// server is present in dev builds only.
 pub fn ensure_default_servers(settings: &mut AppSettings) {
     ensure_default_servers_for(settings, !cfg!(debug_assertions));
@@ -1366,39 +1366,30 @@ pub fn ensure_default_servers_for(settings: &mut AppSettings, release_build: boo
         .iter()
         .position(|s| s.id == EMBEDDED_DEMO_SOURCE_ID);
 
-    match demo_source_idx {
-        Some(idx) => {
-            // ALWAYS regenerate the demo source args to ensure the tools.yaml path is valid
-            // This handles cases where the app was moved, or the cache was cleared, or
-            // the working directory changed (common on macOS bundles).
-            let source = &mut settings.database_toolbox.sources[idx];
-            
-            if let Some(fresh_args) = regenerate_demo_source_args() {
-                if source.args != fresh_args {
-                    println!("[DemoDatabase] Regenerating demo-tools.yaml path for embedded demo source");
-                    source.args = fresh_args;
-                }
-            } else {
-                // demo.db not found - leave args as-is but warn
-                println!("[DemoDatabase] Warning: Could not regenerate demo-tools.yaml (demo.db not found)");
+    if let Some(idx) = demo_source_idx {
+        // ALWAYS regenerate the demo source args to ensure the tools.yaml path is valid
+        // This handles cases where the app was moved, or the cache was cleared, or
+        // the working directory changed (common on macOS bundles).
+        let source = &mut settings.database_toolbox.sources[idx];
+
+        if let Some(fresh_args) = regenerate_demo_source_args() {
+            if source.args != fresh_args {
+                println!("[DemoDatabase] Regenerating demo-tools.yaml path for embedded demo source");
+                source.args = fresh_args;
             }
-            
-            // Auto-detect toolbox binary if not set or if set to an invalid path
-            if source.command.is_none() 
-                || source.command.as_ref().is_some_and(|cmd| !std::path::Path::new(cmd).exists()) 
-            {
-                if let Some(detected_path) = find_toolbox_binary() {
-                    println!("Auto-detected toolbox binary for demo source: {}", detected_path);
-                    source.command = Some(detected_path);
-                }
-            }
+        } else {
+            // demo.db not found - leave args as-is but warn
+            println!("[DemoDatabase] Warning: Could not regenerate demo-tools.yaml (demo.db not found)");
         }
-        None => {
-            println!("Adding default embedded demo database source to settings");
-            settings
-                .database_toolbox
-                .sources
-                .insert(0, default_demo_database_source());
+
+        // Auto-detect toolbox binary if not set or if set to an invalid path
+        if source.command.is_none()
+            || source.command.as_ref().is_some_and(|cmd| !std::path::Path::new(cmd).exists())
+        {
+            if let Some(detected_path) = find_toolbox_binary() {
+                println!("Auto-detected toolbox binary for demo source: {}", detected_path);
+                source.command = Some(detected_path);
+            }
         }
     }
 }
@@ -1824,6 +1815,7 @@ mod dev_server_seed_tests {
         let mut settings = AppSettings::defaults_for_build(true);
         assert!(settings.mcp_servers.is_empty());
         ensure_default_servers_for(&mut settings, true);
+        assert!(settings.database_toolbox.sources.is_empty());
         assert!(dev_ids(&settings).is_empty(), "{:?}", settings.mcp_servers.iter().map(|s| &s.id).collect::<Vec<_>>());
     }
 

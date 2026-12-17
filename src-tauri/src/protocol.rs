@@ -1501,6 +1501,10 @@ pub enum McpHostMsg {
         config: McpServerConfig,
         respond_to: oneshot::Sender<Result<Vec<McpTool>, String>>,
     },
+    RefreshServer {
+        config: McpServerConfig,
+        respond_to: oneshot::Sender<Result<Vec<McpTool>, String>>,
+    },
 }
 
 /// Messages for the RAG (Retrieval Augmented Generation) actor

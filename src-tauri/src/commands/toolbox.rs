@@ -101,6 +101,53 @@ pub async fn choose_sqlite_source() -> Result<Option<SqlitePreview>, String> {
 mod sqlite_tests {
     use super::*;
 
+    #[tokio::test]
+    #[ignore = "Requires the MCP Database Toolbox executable on PATH"]
+    async fn live_sqlite_toolbox_discovers_and_reads_an_isolated_database() {
+        use crate::actors::mcp_host_actor::McpToolRouterActor;
+        use crate::protocol::McpHostMsg;
+        use crate::settings::McpServerConfig;
+        use tokio::sync::{mpsc, oneshot};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fixture #1.db");
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch("CREATE TABLE books (price INTEGER); INSERT INTO books VALUES (12),(5);").unwrap();
+        drop(db);
+        let preview = preview_sqlite(&path, dir.path()).unwrap();
+        let mut config = McpServerConfig::new("books".into(), "Books".into());
+        config.enabled = true;
+        config.command = Some("toolbox".into());
+        config.args = preview.args;
+        config.request_timeout_secs = Some(15);
+        let (tx, rx) = mpsc::channel(4);
+        let actor = tokio::spawn(McpToolRouterActor::new(rx).run());
+        let (respond_to, result) = oneshot::channel();
+        tx.send(McpHostMsg::RefreshServer { config, respond_to }).await.unwrap();
+        assert!(result.await.unwrap().unwrap().iter().any(|t| t.name == "sqlite-sql"));
+        for (query, should_fail) in [
+            ("SELECT sum(price) AS total FROM books", false),
+            ("DELETE FROM books", true),
+            ("SELECT sum(price) AS total FROM books", false),
+        ] {
+            let (respond_to, result) = oneshot::channel();
+            tx.send(McpHostMsg::ExecuteTool {
+                server_id:"books".into(), tool_name:"sqlite-sql".into(),
+                arguments: serde_json::json!({"sql":query}), respond_to
+            }).await.unwrap();
+            let reply = result.await.unwrap();
+            if should_fail {
+                assert!(reply.as_ref().map(|r| r.is_error).unwrap_or(true), "{reply:?}");
+            } else {
+                let reply = reply.unwrap();
+                assert!(!reply.is_error, "{reply:?}");
+                assert!(crate::tool_execution::mcp_result_text(&reply).contains("17"), "{reply:?}");
+            }
+        }
+        drop(tx);
+        actor.await.unwrap();
+    }
+
     #[test]
     fn preview_requires_real_tables_and_the_generated_uri_cannot_write() {
         let dir = tempfile::tempdir().unwrap();
@@ -119,4 +166,9 @@ mod sqlite_tests {
         assert_eq!(db.query_row("SELECT COUNT(*) FROM books", [], |r| r.get::<_,i32>(0)).unwrap(), 0);
         assert!(db.execute("DROP TABLE books", []).is_err());
     }
+}
+
+#[tauri::command]
+pub fn prepare_chicago_sample() -> crate::settings::DatabaseSourceConfig {
+    crate::settings::default_demo_database_source()
 }

@@ -227,15 +227,20 @@ pub fn extract_docx_text_content(file_path: &Path) -> Result<String, String> {
     let mut archive =
         zip::ZipArchive::new(file).map_err(|e| format!("Invalid DOCX archive: {}", e))?;
 
-    let mut doc_xml = archive
+    let doc_xml = archive
         .by_name("word/document.xml")
         .map_err(|_| "No document.xml found in DOCX".to_string())?;
 
+    // Bound the actual decompressed bytes even if the directory entry understates the size.
+    const MAX_DOCUMENT_BYTES: u64 = 64 * 1024 * 1024;
     let mut xml_content = String::new();
-    doc_xml
+    doc_xml.take(MAX_DOCUMENT_BYTES + 1)
         .read_to_string(&mut xml_content)
         .map_err(|e| format!("Failed to read document.xml: {}", e))?;
 
+    if xml_content.len() as u64 > MAX_DOCUMENT_BYTES {
+        return Err("Document text exceeds 64 MiB. Split the document and try again.".into());
+    }
     Ok(extract_plaintext_from_docx_xml(&xml_content))
 }
 
@@ -817,6 +822,21 @@ pub fn extract_plaintext_from_docx_xml(xml: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compressed_docx_reads_only_document_text() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sample.docx");
+        let mut archive = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        archive.start_file("word/comments.xml", options).unwrap();
+        archive.write_all(b"<w:t>ignore</w:t>").unwrap();
+        archive.start_file("word/document.xml", options).unwrap();
+        archive.write_all(b"<w:p><w:r><w:t>Juniper 17</w:t></w:r></w:p>").unwrap();
+        drop(archive.finish().unwrap());
+        assert_eq!(extract_docx_text_content(&path).unwrap(), "Juniper 17");
+    }
 
     #[test]
     fn test_parse_markdown_headings() {

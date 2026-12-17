@@ -1,6 +1,7 @@
-import { readDraft, writeDraft } from '../../store/chat/drafts';
+import { branchLinks, recordBranch } from '../../store/chat/branches';
+import { readDraft, writeDraft, rememberPaths, savedPaths } from '../../store/chat/drafts';
 import { useDisplay } from '../../store/display';
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
     useChatStore,
     getModelStateMessage,
@@ -11,7 +12,7 @@ import {
 import { useSettingsStore } from '../../store/settings-store';
 import { chatModelNotice } from '../../store/chat/model-switch';
 import { StatusBar, StreamingWarningBar, ModelStateBar, StartupStateBar, SearchUnavailableChip } from '../StatusBar';
-import { invoke } from '../../lib/api';
+import { invoke, listen } from '../../lib/api';
 import { getVisibleContent, hasOnlyThinkContent, hasOnlyToolCallContent } from '../../lib/response-parser';
 
 // Helper to log to backend terminal for debugging
@@ -43,7 +44,7 @@ export function ChatArea() {
         assistantStreamingActive,
         setAssistantStreamingActive,
         stopActiveChatGeneration,
-        currentChatId,
+        currentChatId, history: savedChats, loadChat,
         reasoningEffort,
         triggerRelevanceSearch, clearRelevanceSearch, isConnecting,
         // RAG state
@@ -103,7 +104,28 @@ export function ChatArea() {
     const hasRagAttachments = attachedPaths.length > 0 || ragIndexedFiles.length > 0;
     const hasDbAttachments = attachedDatabaseTables.length > 0;
     const filesDisabled = hasDbAttachments;
-    const dbDisabled = hasRagAttachments;
+    const dbDisabled = hasRagAttachments || attachedTabularFiles.length > 0;
+    const [pendingFiles, reviewFiles] = useState<string[]>([]);
+    const [fileNotice, showFileNotice] = useState('');
+    useEffect(() => {
+        reviewFiles(savedPaths(currentChatId));
+        showFileNotice('');
+    }, [currentChatId]);
+    useEffect(() => {
+        const files = [...ragIndexedFiles, ...attachedTabularFiles.map(f => f.filePath)];
+        if (files.length) {
+            rememberPaths(currentChatId, files);
+            reviewFiles([]);
+        }
+    }, [currentChatId, ragIndexedFiles, attachedTabularFiles]);
+    useEffect(() => {
+        const stop = listen<{paths:string[]}>('tauri://drag-drop', ({payload}) => {
+            if (!useSettingsStore.getState().isSettingsOpen && Array.isArray(payload?.paths))
+                reviewFiles([...new Set(payload.paths)]);
+        });
+        return () => { void stop.then(remove => remove()).catch(() => {}); };
+    }, []);
+    const forgetPath = (path: string) => rememberPaths(currentChatId, savedPaths(currentChatId).filter(p => p !== path));
 
     // Follow mode: auto-scroll to bottom when true, stop when user scrolls up
     const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -186,6 +208,19 @@ export function ChatArea() {
     // Tabular file extensions that should be routed to Python analysis
     const TABULAR_EXTENSIONS = ['csv', 'tsv', 'xls', 'xlsx', 'xlsm', 'xlsb', 'ods'];
 
+    const attachPaths = async (paths: string[]) => {
+        if (filesDisabled || isIndexingRag || assistantStreamingActive) return;
+        reviewFiles([]);
+        for (const path of paths) {
+            const state = useChatStore.getState();
+            if (state.currentChatId !== currentChatId || state.attachedDatabaseTables.length) return;
+            if (!path) continue;
+            const ext = path.split('.').pop()?.toLowerCase() || '';
+            if (TABULAR_EXTENSIONS.includes(ext)) await handleTabularFileAttachment(path);
+            else await addAttachment(path);
+        }
+    };
+
     // Handle file selection via Tauri dialog
     const handleAttachFiles = async () => {
         try {
@@ -199,19 +234,7 @@ export function ChatArea() {
             });
             if (selected) {
                 const paths = Array.isArray(selected) ? selected : [selected];
-                for (const path of paths) {
-                    if (!path) continue;
-                    
-                    // Check if this is a tabular file
-                    const ext = path.split('.').pop()?.toLowerCase() || '';
-                    if (TABULAR_EXTENSIONS.includes(ext)) {
-                        // Route to tabular file handler
-                        await handleTabularFileAttachment(path);
-                    } else {
-                        // Route to RAG handler (original behavior)
-                        await addAttachment(path);
-                    }
-                }
+                await attachPaths(paths);
             }
         } catch (e) {
             console.error('[ChatArea] Failed to open file dialog:', e);
@@ -221,7 +244,7 @@ export function ChatArea() {
     // Handle tabular file attachment (CSV, TSV, XLS, XLSX)
     const handleTabularFileAttachment = async (filePath: string) => {
         try {
-            console.log('[ChatArea] Attaching tabular file:', filePath);
+            showFileNotice('Reading spreadsheet…');
             // Parse headers from backend
             const preview = await invoke<{
                 file_path: string;
@@ -230,6 +253,8 @@ export function ChatArea() {
                 row_count: number;
             }>('parse_tabular_headers', { filePath });
             
+            if (useChatStore.getState().currentChatId !== currentChatId) return;
+            showFileNotice('');
             // Add to store
             addTabularFile({
                 filePath: preview.file_path,
@@ -238,9 +263,9 @@ export function ChatArea() {
                 rowCount: preview.row_count,
                 variableIndex: 0, // Will be reassigned by the store
             });
-            console.log('[ChatArea] Tabular file attached:', preview.file_name, preview.row_count, 'rows');
+
         } catch (e) {
-            console.error('[ChatArea] Failed to parse tabular file:', e);
+            if (useChatStore.getState().currentChatId === currentChatId) showFileNotice('Cannot read spreadsheet. Check the file and try again.');
         }
     };
 
@@ -278,11 +303,25 @@ export function ChatArea() {
 
     // Handle clearing attachments (also clears RAG context)
     const handleClearAttachments = async () => {
+        rememberPaths(currentChatId, []);
+        useChatStore.getState().clearTabularFiles();
         await clearRagContext();
+        if (useChatStore.getState().currentChatId !== currentChatId) return;
         clearAttachedTables();
         clearAttachedTools();
     };
 
+    const [linkRevision, updateLinks] = useState(0);
+    const versions = useMemo(() => {
+        if (!currentChatId || temporary) return [];
+        const links = branchLinks();
+        const parent = links.find(b => b.child === currentChatId);
+        const related = links.filter(b => b.parent === currentChatId ||
+            (parent && b.parent === parent.parent && b.position === parent.position));
+        const children = new Set(related.map(b => b.child));
+        return savedChats.filter(c => c.id !== currentChatId && (c.id === parent?.parent || children.has(c.id)))
+            .map(c => ({ ...c, original: c.id === parent?.parent }));
+    }, [savedChats, currentChatId, temporary, linkRevision]);
     const [branch, setBranch] = useState<{ source: string; end: number } | null>(null);
     const [copyStatus, setCopyStatus] = useState('');
     useEffect(() => { setBranch(null); setCopyStatus(''); }, [currentChatId]);
@@ -326,6 +365,7 @@ export function ChatArea() {
         } else writeDraft(currentChatId, '');
         const chatId = isNewChat ? (temporary ? 'temporary-' : '') + generateClientChatIdentifier() : currentChatId!;
         if (isNewChat) {
+            if (!fork) rememberPaths(null, []);
             storeState.setCurrentChatId(chatId);
             if (storeState.currentModel === 'Loading...' && !activeDirectTool) {
                 try {
@@ -503,6 +543,10 @@ export function ChatArea() {
                 attachedTools: storeState.attachedTools.map(t => t.key),
                 attachedTabularFiles: storeState.attachedTabularFiles.map(f => f.filePath),
             });
+            if (fork) {
+                recordBranch(returnedChatId || chatId, fork.source, fork.end);
+                updateLinks(n => n + 1);
+            }
             logToBackend(`[FRONTEND] ✅ Backend chat command returned | returnedChatId=${returnedChatId?.slice(0,8)}`);
 
             if (returnedChatId && returnedChatId !== chatId) {
@@ -565,6 +609,11 @@ export function ChatArea() {
 
             {/* Model state bar for blocking states (loading, switching, etc.) */}
             <ModelStateBar />
+
+            {versions.length > 0 && <nav aria-label="Conversation versions" className="flex gap-3 px-4 py-2 text-xs overflow-x-auto">
+                {versions.map((chat, index) => <button className="underline whitespace-nowrap" key={chat.id}
+                    onClick={() => void loadChat(chat.id)}>{chat.original ? 'Original' : 'Branch ' + (index + 1)} · {chat.title}</button>)}
+            </nav>}
 
             {/* Warning when streaming in another chat */}
             <StreamingWarningBar />
@@ -724,9 +773,23 @@ export function ChatArea() {
                 );
             })()}
 
+            {fileNotice && <p role="status" className="text-center text-sm">{fileNotice}</p>}
+            {pendingFiles.length > 0 && <div className="mx-auto text-sm max-w-full p-2">
+                <div className="max-h-24 overflow-auto break-all">{pendingFiles.map(p => <div key={p}>{p}</div>)}</div>
+                <button className="underline mr-3" disabled={filesDisabled || isIndexingRag || assistantStreamingActive}
+                    onClick={() => attachPaths(pendingFiles)}>Review and attach files</button>
+                <button onClick={() => { reviewFiles([]); rememberPaths(currentChatId, []); }}>Dismiss</button>
+            </div>}
             {(filesDisabled || dbDisabled) && <p className="text-center text-sm">
                 {filesDisabled ? 'Remove tables to attach documents.' : 'Remove documents to attach tables.'}
-                <button className="ml-2 underline" onClick={() => filesDisabled ? clearAttachedTables() : clearRagContext()}>Remove and switch</button>
+                <button className="ml-2 underline" onClick={() => {
+                    if (filesDisabled) clearAttachedTables();
+                    else {
+                        rememberPaths(currentChatId, []);
+                        useChatStore.getState().clearTabularFiles();
+                        void clearRagContext();
+                    }
+                }}>Remove and switch</button>
             </p>}
             {/* Fixed Input Area at Bottom */}
             <div className="chat-input-section flex-shrink-0 mt-1 pb-4">
@@ -735,7 +798,7 @@ export function ChatArea() {
                     <RagFilePills
                         files={ragIndexedFiles}
                         alwaysOnPaths={alwaysOnRagPaths}
-                        onRemove={removeRagFile}
+                        onRemove={path => { forgetPath(path); void removeRagFile(path); }}
                         isIndexing={isIndexingRag}
                     />
                     <AttachedTablePills
@@ -750,7 +813,7 @@ export function ChatArea() {
                     />
                     <TabularFilePills
                         files={attachedTabularFiles}
-                        onRemove={removeTabularFile}
+                        onRemove={path => { forgetPath(path); removeTabularFile(path); }}
                     />
                 </div>
                 {chatMessages.length > 0 && <div className="chat-transcript-actions flex flex-wrap gap-3 justify-center text-xs mb-2">

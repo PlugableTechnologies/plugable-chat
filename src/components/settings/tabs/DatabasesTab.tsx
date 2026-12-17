@@ -301,6 +301,18 @@ export function DatabasesTab({
                 <p className="text-sm text-gray-500">Configure database MCP servers (stdio or HTTP).</p>
             </div>
 
+            {!toolboxConfig.sources.some(s => s.id === 'embedded-demo') && (
+                <button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={async () => {
+                    try {
+                        const source = await invoke<DatabaseSourceConfig>('prepare_chicago_sample');
+                        setToolboxConfig(prev => prev.sources.some(s => s.id === source.id) ? prev :
+                            { ...prev, sources: [source, ...prev.sources] });
+                    } catch {
+                        setSaveError('Could not prepare the Chicago sample. Check the installation and try again.');
+                    }
+                }}>Add Chicago sample</button>
+            )}
+
             {saveError && (
                 <div className="database-config-error-alert flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                     <AlertCircle size={16} />

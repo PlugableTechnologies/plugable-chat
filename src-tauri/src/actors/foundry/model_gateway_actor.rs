@@ -295,6 +295,9 @@ impl ModelGatewayActor {
 
     /// True if `model_id` is recorded as incompatible with the current Foundry version.
     fn is_model_incompatible(&self, model_id: &str) -> bool {
+        if self.sdk.is_some() && super::backend::sdk::blocked_variant(model_id) {
+            return true;
+        }
         let version = self.current_foundry_version();
         if let Some(settings_state) = self.app_handle.try_state::<SettingsState>() {
             let guard = futures::executor::block_on(settings_state.settings.read());
@@ -305,6 +308,9 @@ impl ModelGatewayActor {
 
     /// The stored human-readable reason `model_id` was blocklisted, if it is blocklisted now.
     fn incompatible_reason_for(&self, model_id: &str) -> Option<String> {
+        if self.sdk.is_some() && super::backend::sdk::blocked_variant(model_id) {
+            return Some(super::backend::sdk::MAC_GPU_REMEDY.into());
+        }
         if !self.is_model_incompatible(model_id) {
             return None;
         }

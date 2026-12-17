@@ -1,4 +1,5 @@
-import { readDraft, writeDraft } from '../drafts';
+import { forgetBranch } from '../branches';
+import { readDraft, writeDraft, rememberPaths } from '../drafts';
 import { stashStreamingOnLeave } from '../streaming-buffer';
 import type { StateCreator } from 'zustand';
 import { invoke } from '../../../lib/api';
@@ -65,6 +66,7 @@ export const createChatHistorySlice: StateCreator<
             // New chat - clear all per-chat attachments (databases, tools, documents)
             set({ 
                 currentChatId: null,
+                isIndexingRag: false,
                 chatInputValue: readDraft(null),
                 attachedDatabaseTables: [], 
                 attachedTools: [],
@@ -118,7 +120,7 @@ export const createChatHistorySlice: StateCreator<
             const state = get();
             const currentChatId = state.currentChatId;
             if (currentChatId !== id) {
-                set({ attachedPaths: [], ragIndexedFiles: [], attachedDatabaseTables: [],
+                set({ attachedPaths: [], ragIndexedFiles: [], isIndexingRag: false, attachedDatabaseTables: [],
                     attachedTools: [], attachedTabularFiles: [], ragChunkCount: 0 } as any);
                 void invoke('clear_rag_context').catch(() => set({ backendError: 'Could not clear file context.' } as any));
             }
@@ -152,7 +154,7 @@ export const createChatHistorySlice: StateCreator<
             const messagesJson = await invoke<string | null>('load_chat', { id });
             if (messagesJson) {
                 // One unreadable entry is skipped; it must not hide the rest of the chat.
-                const { messages: processedMessages, skipped } = parseSavedMessages(messagesJson);
+                const { messages: processedMessages, skipped } = parseSavedMessages(messagesJson, Date.now(), id);
                 if (skipped > 0) console.warn(`[ChatStore] ${skipped} unreadable message(s) skipped while loading chat ${id.slice(0, 8)}`);
                 set({
                     chatMessages: processedMessages,
@@ -176,6 +178,8 @@ export const createChatHistorySlice: StateCreator<
             const result = await invoke<boolean>('delete_chat', { id });
             if (!result) throw new Error('Chat could not be deleted.');
             writeDraft(id, '');
+            forgetBranch(id);
+            rememberPaths(id, []);
             if (get().currentChatId === id) {
                 set({ 
                     chatMessages: [], 

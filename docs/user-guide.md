@@ -75,20 +75,20 @@ To switch back, choose **Use local model** in **Tools**. The app remembers the l
 
 ## 4c. Return to a conversation
 
-**Preview features under test.** Search by title or preview in **Search chats**. In an open chat choose **Archive chat** to hide it from the main list. Open **Archived** and choose **Unarchive chat** to restore it. Permanent deletion cannot be undone.
+**Preview features under test.** Search by title or preview in **Search chats**. In an open chat choose **Archive chat** to hide it from the main list. Open **Archived** and choose **Unarchive chat** to restore it. **Delete** moves a chat to **Trash**. Choose **Undo** or open **Trash** and select **Restore**. Trashed chats remain on this device until you choose **Delete forever** and confirm. Permanent deletion cannot be undone.
 
-**Edit in new chat**, **Regenerate** and **Branch here** prepare a new conversation. Review the draft and destination before pressing Send. The original stays in history. **Export Markdown** saves the visible conversation. For a query result, select a column heading to sort and choose **Export CSV** to save the displayed rows.
+**Edit in new chat**, **Regenerate** and **Branch here** prepare a new conversation. Review the draft and destination before pressing Send. The original stays in history. Use the **Original** and **Branch** links to switch conversations. **Export Markdown** saves the visible conversation. For a query result, select a column heading to sort and choose **Export CSV** to save the displayed rows.
 
-**Temporary chat** excludes the conversation from saved chat history and search. It does not erase files, connected services' records, operating system logs or exported copies. Ordinary unsent text is stored locally.
+**Temporary chat** excludes the conversation from saved chat history and search. It does not erase files, connected services' records, operating system logs or exported copies. Ordinary unsent text and selected file paths are stored locally. Drop a spreadsheet or document on the chat and choose **Review and attach files** to read it. When you reopen a draft, review the paths before attaching them again. **Dismiss** clears the pending selection.
 
 **Settings → Advanced** controls the theme and developer mode. Developer mode exposes prompts and reasoning that can contain private information.
 
 ## 5. Ask questions about the demo database
 
-**Tested.** Plugable Chat includes a sample database of Chicago crime reports (about 227,000 rows) so you can see how it answers
+Plugable Chat includes a sample database of Chicago crime reports (about 227,000 rows) so you can see how it answers
 questions from data.
 
-1. Click **Settings**, then the **Databases** tab.
+1. Click **Try sample data** in a new chat. Click **Add Chicago sample** if the sample is absent.
 2. Turn on **Enable Database Toolbox**.
 3. If a yellow notice says the toolbox is missing, click **Download toolbox** (about 216 MB). The app checks the file against a
    known checksum. (The download button was not checked on a real machine; the demo database itself, with the toolbox in place,
