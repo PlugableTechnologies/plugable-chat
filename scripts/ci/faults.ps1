@@ -700,12 +700,12 @@ Register "egpu-late-arrival" "Pat: eGPU enumerated late (R2, R4)" @("cpu") "no G
     $f = @(Start-Fresh $ctx); if ($f.Count) { return @{ Failures = $f } }
     $withCuda = '[{"name":"CPUExecutionProvider","isRegistered":true},{"name":"CUDAExecutionProvider","isRegistered":true}]'
     $seams = New-GpuSeams -Nvidia -LateAfterSecs "20" -EpsAfterRetry $withCuda
-    # Not --smoke: the watcher polls every 30 s, so the app has to stay up past the first poll.
+    $seams.PLUGABLE_CHAT_TEST_ADAPTERS_LATE_MARKER = Join-Path $ctx.Dir "gpu-ready"
+    # The host must first report no hardware, even when startup takes longer than 20 seconds.
     $run = Invoke-Smoke $ctx -NoSmoke -EnvVars $seams -TimeoutSec 600 -KillWhen {
         param($recs)
         $a = @($recs | Where-Object { $_.phase -eq "gpu-assessment" } | ForEach-Object { [string]$_.detail })
-        # done once the assessment has moved on from "no GPU" to a state that includes the new provider
-        ($a | Where-Object { $_ -match "NoHardware" }).Count -gt 0 -and ($a | Where-Object { $_ -match "AcceleratedNoModels|Ready" }).Count -gt 0
+        Test-LateAdapterTransition -Assessments $a -Marker $seams.PLUGABLE_CHAT_TEST_ADAPTERS_LATE_MARKER
     }
     $a = @(Get-GpuAssessments $run.Records)
     if ($a.Count -eq 0) { $f += "no gpu-assessment records: this build never explains the GPU decision" }

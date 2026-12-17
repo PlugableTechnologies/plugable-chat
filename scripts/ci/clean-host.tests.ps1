@@ -28,6 +28,11 @@ try {
         $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $name), [ref]$null, [ref]$syntaxErrors)
         Check "$name parses" ($syntaxErrors.Count -eq 0) ($syntaxErrors -join ' ')
     }
+    $marker = Join-Path $tmp "gpu-ready"
+    Check "a slow first scan cannot expose the adapter" (-not (Test-LateAdapterTransition @('Checking') $marker) -and -not (Test-Path $marker))
+    Check "the initial assessment releases the adapter" (-not (Test-LateAdapterTransition @('NoHardware | no GPU') $marker) -and (Test-Path $marker))
+    Check "an earlier ready state does not pass" (-not (Test-LateAdapterTransition @('Ready','NoHardware') $marker))
+    Check "the late provider appears after the empty scan" (Test-LateAdapterTransition @('NoHardware','HardwareNotUsed','AcceleratedNoModels') $marker)
     # --- pin ---
     $shipped = Test-VcRedistPin -PinFile (Join-Path $PSScriptRoot "vcredist.pin.json")
     Check "shipped pin is a TODO and is rejected (until a human pins it)" ((-not $shipped.Ok) -or ($shipped.Pin.sha256 -match '^[0-9a-f]{64}$')) $shipped.Reason

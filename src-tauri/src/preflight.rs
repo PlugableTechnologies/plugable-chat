@@ -124,10 +124,17 @@ $tb = @(Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match 'Thunder
 [pscustomobject]@{ video = $video; thunderbolt = $tb } | ConvertTo-Json -Depth 4 -Compress
 "#;
 
+// A cold launch can outlast the timer. A test may also wait for an observed NoHardware
+// record before connecting the simulated adapter. Legacy time-only fixtures still work.
+fn staged_adapter_visible(age: u64, delay: &str, marker: Option<&std::path::Path>) -> bool {
+    age >= delay.trim().parse::<u64>().unwrap_or(0) && marker.is_none_or(|path| path.is_file())
+}
+
 /// Ask Windows which display adapters exist, independent of the model engine.
 pub fn scan_adapters() -> AdapterScan {
     if let (Some(json), Some(after)) = (seam(TEST_ADAPTERS_LATE_ENV), seam(TEST_ADAPTERS_LATE_AFTER_ENV)) {
-        if process_age_secs() >= after.trim().parse::<u64>().unwrap_or(0) {
+        let marker = seam("PLUGABLE_CHAT_TEST_ADAPTERS_LATE_MARKER").map(std::path::PathBuf::from);
+        if staged_adapter_visible(process_age_secs(), &after, marker.as_deref()) {
             return serde_json::from_str::<AdapterScan>(&json)
                 .unwrap_or_else(|e| AdapterScan { error: Some(format!("{TEST_ADAPTERS_LATE_ENV} is not valid: {e}")), ..Default::default() });
         }
@@ -610,6 +617,17 @@ mod tests {
         assert_eq!(s.adapters[1].problem_code, 43);
         assert_eq!(s.thunderbolt_devices, vec!["Intel Thunderbolt Controller"]);
         assert!(s.error.is_none());
+    }
+
+    #[test]
+    fn late_adapter_waits_for_the_initial_assessment_even_on_slow_hosts() {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join("gpu-ready");
+        assert!(!staged_adapter_visible(240, "20", Some(&marker)));
+        std::fs::write(&marker, "ready").unwrap();
+        assert!(!staged_adapter_visible(19, "20", Some(&marker)));
+        assert!(staged_adapter_visible(240, "20", Some(&marker)));
+        assert!(staged_adapter_visible(20, "20", None));
     }
 
     #[test]

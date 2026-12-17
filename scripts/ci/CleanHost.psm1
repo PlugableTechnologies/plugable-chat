@@ -268,4 +268,18 @@ function Resolve-ScenarioStatus {
     return @{ Status = "passed"; Failures = @() }
 }
 
+function Test-LateAdapterTransition([string[]]$Assessments, [string]$Marker) {
+    $initial = $false
+    foreach ($detail in $Assessments) {
+        if ($detail -match '^NoHardware\b') { $initial = $true }
+        if ($initial -and $detail -match '^(AcceleratedNoModels|Ready)\b') {
+            return (Test-Path -LiteralPath $Marker -PathType Leaf)
+        }
+    }
+    if ($initial -and -not (Test-Path -LiteralPath $Marker)) {
+        [IO.File]::WriteAllText($Marker, "ready")
+    }
+    return $false
+}
+
 Export-ModuleMember -Function *-*
