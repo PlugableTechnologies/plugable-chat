@@ -1899,6 +1899,20 @@ pub fn run() {
     let cli_args_for_setup = cli_args.clone();
     let launch_filter = parse_tool_filter(&cli_args);
 
+    let context = tauri::generate_context!();
+    // WebKit can suspend the JavaScript that submits a recorded prompt while Rust indexes
+    // a schema. Keep the launch driver alive without bringing a test window to the front.
+    #[cfg(target_os = "macos")]
+    let context = {
+        let mut context = context;
+        if cli_args.reply_file.is_some() {
+            for window in &mut context.config_mut().app.windows {
+                window.background_throttling = Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+            }
+        }
+        context
+    };
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
@@ -2430,7 +2444,7 @@ pub fn run() {
             get_previous_launch_crash,
             mark_launch_ok
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             // Closing the window mid-answer must not lose the conversation: save every running

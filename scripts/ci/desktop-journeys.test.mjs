@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { journeys, evaluate, drive, launchMode } from './desktop-journeys.mjs';
+import { journeys, evaluate, drive, launchArgs } from './desktop-journeys.mjs';
 
 const fixture = suite => journeys[suite].map(([question,reply],prompt_index) => ({
     question, reply, prompt_index, model:'fixture', outcome:'ok', chat_id:suite === 'continuity' ? 'same' : String(prompt_index), tool_calls:[]
@@ -104,8 +104,15 @@ test('a stalled native process fails after the last completed turn', async () =>
     assert.notEqual(result.status,0);
 });
 
-test('macOS Chicago keeps the page active through schema setup', () => {
-    assert.deepEqual(launchMode('Chicago','darwin'),[]);
-    assert.deepEqual(launchMode('Chicago','win32'),['--hidden']);
-    assert.deepEqual(launchMode('smoke','darwin'),['--hidden']);
+test('the desktop driver runs each suite hidden with a dedicated recorder and profile', () => {
+    for (const suite of Object.keys(journeys)) {
+        const {args, rest} = launchArgs('isolated', suite, 'fixture-model');
+        assert.ok(args.includes('--hidden'));
+        assert.ok(args.includes('--ephemeral'));
+        assert.ok(args.includes('--reply-file'));
+        assert.ok(args.includes('--chat-home'));
+        assert.deepEqual([args[args.indexOf('--initial-prompt') + 1], ...rest], journeys[suite].map(row => row[0]));
+        assert.equal(args.includes('--enable-demo-db'), suite === 'Chicago');
+        assert.equal(args.includes('--same-chat'), suite === 'continuity');
+    }
 });

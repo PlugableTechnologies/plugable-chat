@@ -1,5 +1,5 @@
 // Drive the packaged app through its own turn recorder, using a separate chat store for every run.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir, platform, arch, release } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -64,11 +64,6 @@ export const journeys = {
     ],
 };
 
-// WebKit can suspend a hidden page while it waits for the first schema index on macOS.
-export function launchMode(suite, os) {
-    return suite === 'Chicago' && os === 'darwin' ? [] : ['--hidden'];
-}
-
 export function evaluate(suite, records) {
     const cases = journeys[suite];
     const matches = cases.map(([question, expected], index) => {
@@ -96,22 +91,6 @@ export function evaluate(suite, records) {
 export function drive(bin, args, env, replies, {startupMs=360000, turnMs=180000, pollMs=1000} = {}) {
     return new Promise(resolve => {
         const child = spawn(bin,args,{env,stdio:'ignore'});
-        // Showing a window can leave WebKit suspended behind other applications. Only activate
-        // this test's child, once, and never disturb whichever app is active after the test starts.
-        if (platform() === 'darwin' && args.includes('--enable-demo-db') && child.pid) {
-            const focus = spawnSync('swift',['-e',`
-                import AppKit
-                let pid = Int32(CommandLine.arguments[1])!
-                for _ in 0..<50 {
-                    if let app = NSRunningApplication(processIdentifier: pid), app.isFinishedLaunching {
-                        if app.isActive || app.activate(options: [.activateAllWindows]) { exit(0) }
-                    }
-                    Thread.sleep(forTimeInterval: 0.2)
-                }
-                exit(1)
-            `,String(child.pid)],{timeout:30000,stdio:'ignore'});
-            if (focus.status !== 0) console.warn('Could not activate Mac Chicago window. Check the test desktop.');
-        }
         let deadline = performance.now() + startupMs;
         let completed = 0;
         let error;
@@ -141,6 +120,23 @@ export function drive(bin, args, env, replies, {startupMs=360000, turnMs=180000,
     });
 }
 
+export function launchArgs(work, suite, model) {
+    const replies = join(work, 'replies.jsonl');
+    const prompts = join(work, 'questions.json');
+    const [first, ...rest] = journeys[suite].map(c => c[0]);
+    // The app watches the entire launch, including model startup and every queued turn.
+    // The application waits up to 630 seconds for schema indexing on a cold machine.
+    const startupSeconds = suite === 'Chicago' ? 810 : 360;
+    const runSeconds = startupSeconds + 180 * journeys[suite].length;
+    const args = ['--hidden','--ephemeral','--initial-prompt',first,'--reply-file',replies,'--exit-after-reply',
+        '--reply-timeout-secs', String(runSeconds), '--chat-home', join(work, 'profile')];
+    if (rest.length) args.push('--prompts-file',prompts);
+    if (suite === 'continuity') args.push('--same-chat');
+    if (suite === 'Chicago') args.push('--enable-demo-db','true','--always-on-tables','embedded-demo::main.chicago_crimes');
+    if (model) args.push('--model',model);
+    return {args, rest, startupSeconds};
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     const [, , executable, suite = 'smoke', model] = process.argv;
     if (!executable || !Object.hasOwn(journeys, suite)) throw Error('Expected app executable, smoke|continuity|quality|Chicago and model alias');
@@ -151,22 +147,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log('Evidence directory', work);
     const replies = join(work, 'replies.jsonl');
     const prompts = join(work, 'questions.json');
-    const [first, ...rest] = journeys[suite].map(c => c[0]);
-    writeFileSync(prompts, JSON.stringify(rest));
-    // The app watches the entire launch, including model startup and every queued turn.
-    // The application waits up to 630 seconds for schema indexing on a cold machine.
-    const startupSeconds = suite === 'Chicago' ? 810 : 360;
-    const runSeconds = startupSeconds + 180 * journeys[suite].length;
     const cache = process.env.PLUGABLE_JOURNEY_EMBEDDING_CACHE;
     if (suite === 'Chicago' && cache) {
         cpSync(cache,join(work,'profile','data','models','fastembed'), {recursive:true});
     }
-    const args = [...launchMode(suite,platform()),'--ephemeral','--initial-prompt',first,'--reply-file',replies,'--exit-after-reply',
-        '--reply-timeout-secs', String(runSeconds), '--chat-home', join(work, 'profile')];
-    if (rest.length) args.push('--prompts-file',prompts);
-    if (suite === 'continuity') args.push('--same-chat');
-    if (suite === 'Chicago') args.push('--enable-demo-db','true','--always-on-tables','embedded-demo::main.chicago_crimes');
-    if (model) args.push('--model',model);
+    const {args, rest, startupSeconds} = launchArgs(work, suite, model);
+    writeFileSync(prompts, JSON.stringify(rest));
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('PLUGABLE_')));
     const result = await drive(bin,args,env,replies, {startupMs:startupSeconds * 1000});
     const records = [];
