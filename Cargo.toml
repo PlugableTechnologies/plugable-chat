@@ -6,6 +6,11 @@ exclude = ["compat/foundry-build-zip"]
 [patch.crates-io]
 zip = { path = "compat/foundry-build-zip" }
 
+# The debug app also verifies multi-gigabyte weights. Unoptimized hashing can
+# exhaust the first-run watchdog before the worker starts.
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.release]
 # Thin LTO with parallel code generation: fat LTO + one codegen unit made the optimized Windows
 # build run past 77 minutes on a 4-core hosted runner (the final optimization pass is

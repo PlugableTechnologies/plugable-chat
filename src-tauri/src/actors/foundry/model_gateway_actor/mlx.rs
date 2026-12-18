@@ -50,12 +50,13 @@ impl Worker {
         Ok(event)
     }
 
-    async fn start() -> Result<Self, String> {
+    async fn start(gateway: &ModelGatewayActor) -> Result<Self, String> {
         let path = weights()?;
-        if !path.join("model.safetensors").is_file() {
-            return Err("Install the Qwen 3.5 4B MLX snapshot before starting this model.".into());
-        }
-        let mut child = Command::new(helper().ok_or("Missing bundled MLX worker")?)
+        let executable = helper()
+            .filter(|p| p.is_file())
+            .ok_or("Missing bundled MLX worker")?;
+        gateway.ensure_snapshot(&path).await?;
+        let mut child = Command::new(executable)
             .arg(path)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -102,11 +103,67 @@ impl Worker {
     }
 }
 
+const SNAPSHOT: &str = include_str!("../../../../../mac-mlx/snapshot.sha256");
+const REPO: &str = "https://huggingface.co/mlx-community/Qwen3.5-4B-4bit/resolve/0e7ffd5c629ef7719d4cbc04069232580bfa9d9c";
+
 impl ModelGatewayActor {
+    // The DMG cannot carry the 3 GB snapshot. Reuse the resumable, hash-checking
+    // downloader and never hand an incomplete model to Swift.
+    async fn ensure_snapshot(&self, folder: &std::path::Path) -> Result<(), String> {
+        use crate::toolbox_install::{
+            download_verified_with_policy, sha256_hex_of_file, DownloadPolicy,
+        };
+        const ID: &str = crate::local_answers::MODEL;
+        const SIZE: u64 = 3_061_127_002;
+        tokio::fs::create_dir_all(folder)
+            .await
+            .map_err(|_| "Cannot create the Qwen model folder.")?;
+        let mut started = false;
+        for line in SNAPSHOT.lines() {
+            let (digest, file) = line
+                .split_once("  ")
+                .ok_or("Invalid bundled model manifest")?;
+            let dest = folder.join(file);
+            if dest.is_file() && sha256_hex_of_file(&dest).await.as_deref() == Ok(digest) {
+                continue;
+            }
+            if !started {
+                crate::download_guard::check_before_download(ID, Some(SIZE), folder)?;
+                let _ = self.app_handle.emit(
+                    "model-download-started",
+                    json!({"id":ID,"model":"Qwen 3.5 4B (MLX)","size_bytes":SIZE}),
+                );
+                started = true;
+            }
+            let mut last = None;
+            let url = format!("{REPO}/{file}");
+            download_verified_with_policy(&url, digest, &dest, &DownloadPolicy::default(), false,
+                |received, total| {
+                    let percent = received.saturating_mul(100) / total.max(1);
+                    if last != Some(percent) {
+                        last = Some(percent);
+                        if let Some(tx) = &self.startup_tx {
+                            let _ = tx.try_send(StartupMsg::ReportProgressHeartbeat);
+                        }
+                        if file == "model.safetensors" {
+                            let _ = self.app_handle.emit("model-download-progress",
+                                json!({"file":ID,"progress":percent.min(99)}));
+                        }
+                    }
+                }).await.map_err(|_| format!("Could not download or verify Qwen file {file}. Check your connection and disk space, then retry."))?;
+        }
+        if started {
+            let _ = self
+                .app_handle
+                .emit("model-download-progress", json!({"file":ID,"progress":100}));
+        }
+        Ok(())
+    }
+
     pub(super) async fn start_mlx(&mut self, worker: &mut Option<Worker>) -> Result<(), String> {
         *worker = None;
         let id = crate::local_answers::MODEL.to_string();
-        let next = Worker::start()
+        let next = Worker::start(self)
             .await
             .inspect_err(|e| self.transition_to_error(e.clone(), Some(id.clone())))?;
         *worker = Some(next);

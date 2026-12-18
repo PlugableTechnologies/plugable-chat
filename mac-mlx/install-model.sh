@@ -14,7 +14,7 @@ while read -r digest file; do
     if [[ $# == 1 ]]; then
         cp "$1/$file" "$stage/$file"
     else
-        curl --fail --location --proto '=https' --retry 2 --max-time 1800 \
+        curl --silent --show-error --fail --location --proto '=https' --retry 2 --max-time 1800 \
           "https://huggingface.co/mlx-community/Qwen3.5-4B-4bit/resolve/0e7ffd5c629ef7719d4cbc04069232580bfa9d9c/$file" -o "$stage/$file"
     fi
 done < "$manifest"

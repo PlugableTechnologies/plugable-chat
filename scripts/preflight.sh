@@ -59,7 +59,7 @@ else
 fi
 
 # 3. Signing script (fake smctl, no Windows or DigiCert needed).
-run "signing script tests" node --test scripts/sign-windows.test.mjs
+run "signing script tests" node --test scripts/sign-windows.test.mjs scripts/ci/mac-signing.test.mjs
 
 # 4. Rust: everything compiles, including tests that are ignored by default.
 run "cargo check (all targets, locked)" cargo check --locked --all-targets --manifest-path src-tauri/Cargo.toml

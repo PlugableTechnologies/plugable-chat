@@ -8,33 +8,45 @@ happens, who can approve it, and what to do when it breaks.
 1. Push a tag from `main`: `v1.2.3`, or `v1.2.3-rc1` for a prerelease.
 2. `verify-tag` checks the tag commit is on `main`. A tag on any other branch fails here,
    before anyone is asked to approve.
-3. `build-windows` waits for approval in the `release-signing` GitHub Environment. One
-   approval from any listed reviewer (Bernie, Pranav, Derek) releases it. After that it
-   builds, signs the executables and installers (`.exe`, `.msi`) with the company EV
-   certificate, and checks every file is signed with a timestamp.
-4. `build-macos` (Apple Silicon only, the engine has no Intel Mac build) runs in the same
-   Environment, builds the `.app` and `.dmg`, and verifies the signature. With the six Apple
-   secrets below it signs with a Developer ID certificate and notarizes; without them it signs
-   **ad hoc**, which runs but makes Gatekeeper ask the user to confirm the first open. The job
-   summary says which one happened. Each file also gets a Sigstore signature and
-   `SHA256SUMS-macos.txt`.
+3. Both signing jobs wait for the [release-signing environment](https://github.com/PlugableTechnologies/plugable-chat/settings/environments/22981104566/edit). Either `bernieplug` or `dnuzum` must approve, and the initiating account cannot approve its own run. Administrator bypass is disabled. Only `main` and `v*` tags can deploy.
+4. Windows signs and timestamps the executables and installers with the company EV certificate. macOS builds the Apple Silicon MLX worker before signing. It signs nested code first, then notarizes and staples the app and disk image separately. Gatekeeper verifies the mounted app and image. Runners with Metal also run a ten-turn conversation. A missing GPU is reported as unverified.
 5. `build-linux` builds `.deb`, `.rpm` and `.AppImage`. Linux has no Authenticode, so each
    file gets a Sigstore signature (`*.sigstore.json`), plus `SHA256SUMS`. No approval or
    stored key is needed.
-6. `publish` creates the GitHub Release with everything above.
+6. Before approving the separate `publish` deployment, verify the signed Windows installers and the exact `macos-signed` artifact on a physical Apple Silicon Mac. Verify the DMG against SHA256SUMS-macos.txt, install it, and run the [installed scenarios](../mac-mlx/README.md) against that executable. Record hashes and results in the release ledger. Withhold approval for missing or failed evidence, including a missing on-device conversation. The approval publishes all three platforms.
 
 Priority is Windows (primary), macOS (secondary), Linux (tertiary): the jobs and the release
 notes list them in that order. All three builds record a GitHub build-provenance attestation, and
 macOS and Linux files are renamed after the tag (`..._0.1.0-rc14_aarch64.dmg`) before they are
 checksummed and signed, because those cover the name.
 
-### macOS signing secrets (not yet set up, 2026-10-20)
+### macOS signing secrets
 
-Add these to the `release-signing` Environment; all six are needed, otherwise the build is ad hoc:
-`APPLE_CERTIFICATE` (base64 of the Developer ID Application `.p12`), `APPLE_CERTIFICATE_PASSWORD`,
-`APPLE_SIGNING_IDENTITY` (`Developer ID Application: Name (TEAMID)`), `APPLE_API_ISSUER` and
-`APPLE_API_KEY` (App Store Connect API key ids, for notarization) and `APPLE_API_PRIVATE_KEY`
-(the `.p8` file contents). The workflow stops if a Developer ID build is not notarized.
+Add all six as **environment secrets** in [release-signing](https://github.com/PlugableTechnologies/plugable-chat/settings/environments/22981104566/edit). A missing value blocks publication. Do not put keys in issues, chat, repository files, shell history or logs. Use a trusted Mac with clipboard history and sharing disabled.
+
+#### Certificate and private key
+
+1. In Keychain Access, open **login → My Certificates**. Reuse a valid **Developer ID Application** identity for the distributing organization if it expands to show its private key. A downloaded certificate alone cannot sign.
+2. If needed, use **Keychain Access → Certificate Assistant → Request a Certificate From a Certificate Authority**. Enter the work email and common name, leave the CA email blank, choose **Saved to disk**, and save the CSR. The Apple Developer Account Holder uses [Certificates](https://developer.apple.com/account/resources/certificates/list) → **+ → Developer ID Application**. Choose the current G2 profile, upload the CSR, download the certificate and open it on the Mac that made the CSR. [Apple instructions](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/)
+3. Export the identity including its private key as a password-protected Personal Information Exchange (.p12) file. Save the export password in the company password manager. Add each secret below using **Add environment secret**.
+
+| Name | Value |
+| --- | --- |
+| `APPLE_SIGNING_IDENTITY` | Exact certificate common name, including `Developer ID Application: ` and the team ID in parentheses. Omit the hash and quotation marks from `security find-identity -v -p codesigning`. |
+| `APPLE_CERTIFICATE_PASSWORD` | Password chosen for this .p12 export. |
+| `APPLE_CERTIFICATE` | Single-line base64 of the .p12. On macOS use `base64 -i "/path/to/identity.p12" \| pbcopy` and paste directly into GitHub. |
+
+#### App Store Connect team API key
+
+The Account Holder requests API access if necessary. An Account Holder or Admin opens [Users and Access](https://appstoreconnect.apple.com/access/integrations/api) → **Integrations → App Store Connect API → Team Keys**. Generate a dedicated key named Plugable Chat notarization with **Developer** access. Team keys cover the team's apps. Download the private key once and vault it securely. An individual key does not fit this issuer-based workflow. [Apple team key guide](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/) and [Tauri signing guide](https://v2.tauri.app/distribute/sign/macos/)
+
+| Name | Value |
+| --- | --- |
+| `APPLE_API_ISSUER` | Issuer ID (UUID) above the team keys. |
+| `APPLE_API_KEY` | Key ID from the new key's row. |
+| `APPLE_API_PRIVATE_KEY` | Entire original multiline .p8 text including BEGIN and END lines. Use `pbcopy < "/path/to/AuthKey_KEYID.p8"`. Do not base64 encode it. |
+
+Clear the clipboard with `pbcopy < /dev/null`. Check only the six names in the environment. Never print their contents. Confirm the certificate and API key belong to the same Apple team. A successful upload alone does not verify the pair. Require Apple's acceptance, stapled tickets and a passing mounted-app check. If a key is lost, replace it through the team administrator and revoke the old one after confirming no other service uses it.
 
 ## Where the certificate lives
 

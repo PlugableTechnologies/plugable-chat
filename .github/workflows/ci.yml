@@ -86,7 +86,7 @@ jobs:
         run: npm run build
 
       - name: Signing script tests (no Windows or DigiCert needed)
-        run: node --test scripts/sign-windows.test.mjs
+        run: node --test scripts/sign-windows.test.mjs scripts/ci/mac-signing.test.mjs
 
       - name: Clean-host harness logic tests (pin, hook consistency, state-file asserts, JUnit)
         shell: pwsh
@@ -252,7 +252,7 @@ jobs:
   # job runs must not be a tag. Ad hoc signed; Apple Developer ID signing is release-only.
   build-macos:
     name: Build and unit tests (macOS)
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -291,6 +291,9 @@ jobs:
       - name: Rust unit tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
 
+      - name: Compile the same Swift MLX worker used for release
+        run: bash mac-mlx/build-worker.sh "$RUNNER_TEMP/mlx"
+
       - name: Build the app and disk image (debug profile, ad hoc signed)
         env:
           APPLE_SIGNING_IDENTITY: "-"
@@ -313,6 +316,8 @@ jobs:
           set -euo pipefail
           app=$(find target/debug/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)
           bash scripts/ci/mac-engine-loads.sh "$app" 150
+          bash mac-mlx/stage-app.sh "$app" "$RUNNER_TEMP/mlx/Build/Products/Release" "$RUNNER_TEMP/MLX.app"
+          codesign --verify --strict "$RUNNER_TEMP/MLX.app/Contents/MacOS/PlugableMLX"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

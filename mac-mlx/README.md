@@ -1,6 +1,6 @@
 # Apple Silicon validation build
 
-This opt-in build runs Qwen 3.5 4B (4-bit) through Swift MLX and Metal. It does not use Apple Intelligence, Apple's system model, a Python runtime or a local HTTP server for chat inference. Foundry libraries are still packaged. The production packaging workflow is unchanged.
+This opt-in build runs Qwen 3.5 4B (4-bit) through Swift MLX and Metal. It does not use Apple Intelligence, Apple's system model, a Python runtime or a local HTTP server for chat inference. Foundry libraries are still packaged. Release packaging uses the same worker and requires Apple signing and notarization. The app downloads missing snapshot files on first launch. Manual installation below can prepopulate the cache.
 
 ## Reproduce locally
 

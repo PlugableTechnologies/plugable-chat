@@ -287,18 +287,11 @@ jobs:
           path: release-files/*
           if-no-files-found: error
 
-  # macOS is the secondary platform (Windows first, Linux third). Apple Silicon only: the Foundry
-  # Local engine ships osx-arm64 natives and nothing for Intel Macs.
-  #
-  # Apple Developer ID signing and notarization need five secrets in the `release-signing`
-  # environment (APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
-  # APPLE_API_ISSUER, APPLE_API_KEY) plus APPLE_API_PRIVATE_KEY (the .p8 contents). Until all six
-  # exist the app is signed ad hoc: it runs, but Gatekeeper warns on first open. The build says
-  # which of the two it did, in the job summary.
+  # The release must carry the verified Swift MLX worker and Apple notarization tickets.
   build-macos:
     name: Build and sign (macOS)
     needs: [verify-tag, release-evidence]
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 180
     environment: release-signing
     env:
@@ -344,14 +337,24 @@ jobs:
           --bins --features tauri/custom-protocol
           --manifest-path src-tauri/Cargo.toml
 
-      - name: Generate the CI-only Tauri config (version)
+      - name: Build pinned Swift MLX worker and stage the complete app
         env:
           APP_VERSION: ${{ needs.verify-tag.outputs.version }}
         run: |
-          printf '{"version":"%s"}' "$APP_VERSION" > "$RUNNER_TEMP/tauri.release.json"
+          set -euo pipefail
+          derived="$RUNNER_TEMP/mlx"
+          bash mac-mlx/build-worker.sh "$derived"
+          printf '{"version":"%s","bundle":{"macOS":{"minimumSystemVersion":"26.0"}}}' "$APP_VERSION" > "$RUNNER_TEMP/tauri.release.json"
+          node node_modules/@tauri-apps/cli/tauri.js build --config "$RUNNER_TEMP/tauri.release.json" --bundles app
+          mkdir "$RUNNER_TEMP/image"
+          bash mac-mlx/stage-app.sh target/release/bundle/macos/plugable-chat.app \
+            "$derived/Build/Products/Release" "$RUNNER_TEMP/image/plugable-chat.app" --stage-only
+          ln -s /Applications "$RUNNER_TEMP/image/Applications"
 
-      - name: Build and sign the app and disk image
+      # Restrict secrets to Apple system tools. No build scripts or app launches in this step.
+      - name: Require Developer ID and notarize both app and image
         env:
+          APP_VERSION: ${{ needs.verify-tag.outputs.version }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -360,55 +363,89 @@ jobs:
           APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          # Tauri treats an empty variable as "set" and then fails to import it, so unset them all
-          # unless every one is present.
-          if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_CERTIFICATE_PASSWORD" ] && [ -n "$APPLE_SIGNING_IDENTITY" ] \
-             && [ -n "$APPLE_API_ISSUER" ] && [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_PRIVATE_KEY" ]; then
-            printf '%s' "$APPLE_API_PRIVATE_KEY" > "$RUNNER_TEMP/AuthKey.p8"
-            export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
-            unset APPLE_API_PRIVATE_KEY
-            echo "MACOS_SIGNING=developer-id" >> "$GITHUB_ENV"
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY APPLE_API_PRIVATE_KEY; do
+            test -n "${!name:-}" || { echo "::error::Missing $name in release-signing"; exit 1; }
+          done
+          [[ "$APPLE_SIGNING_IDENTITY" == "Developer ID Application: "* ]] || exit 1
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          umask 077
+          private=$(mktemp -d "$RUNNER_TEMP/sign.XXXXXXXX")
+          kc="$private/sign.keychain-db"
+          cleanup() {
+            security delete-keychain "$kc" >/dev/null 2>&1 || true
+            for file in "$private/identity.p12" "$private/AuthKey.p8" "$private/app.zip"; do
+              if [[ -f "$file" ]]; then unlink "$file"; fi
+            done
+          }
+          trap cleanup EXIT
+          printf '%s' "$APPLE_CERTIFICATE" | base64 -D > "$private/identity.p12"
+          printf '%s' "$APPLE_API_PRIVATE_KEY" > "$private/AuthKey.p8"
+          unset APPLE_CERTIFICATE APPLE_API_PRIVATE_KEY
+          password=$(openssl rand -hex 32)
+          security create-keychain -p "$password" "$kc"
+          security set-keychain-settings -lut 10800 "$kc"
+          security unlock-keychain -p "$password" "$kc"
+          security import "$private/identity.p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          unset APPLE_CERTIFICATE_PASSWORD
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$kc" >/dev/null
+          unset password
+          app="$RUNNER_TEMP/image/plugable-chat.app"
+          sign() {
+            codesign --force --timestamp --keychain "$kc" --sign "$APPLE_SIGNING_IDENTITY" "$@"
+          }
+          notarize() {
+            xcrun notarytool submit "$1" --key "$private/AuthKey.p8" --key-id "$APPLE_API_KEY" \
+              --issuer "$APPLE_API_ISSUER" --wait --timeout 30m --output-format json > "$private/status.json"
+            test "$(plutil -extract status raw "$private/status.json")" = Accepted || {
+              echo "::error::Apple rejected submission $(plutil -extract id raw "$private/status.json")"
+              exit 1
+            }
+          }
+          for nested in "$app"/Contents/Frameworks/*.dylib "$app/Contents/MacOS/PlugableMLX"; do
+            sign --options runtime "$nested"
+          done
+          sign --options runtime --entitlements src-tauri/entitlements.plist "$app"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --keepParent "$app" "$private/app.zip"
+          notarize "$private/app.zip"
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+          mkdir -p target/release/bundle/dmg
+          dmg="target/release/bundle/dmg/plugable-chat_${APP_VERSION}_aarch64.dmg"
+          hdiutil create -quiet -volname "Plugable Chat" -srcfolder "$RUNNER_TEMP/image" -format UDZO "$dmg"
+          sign "$dmg"
+          notarize "$dmg"
+          xcrun stapler staple "$dmg"
+
+      - name: Verify the shipped image and test MLX where Metal is available
+        run: |
+          set -euo pipefail
+          images=(target/release/bundle/dmg/*.dmg)
+          test "${#images[@]}" = 1
+          dmg=${images[0]}
+          codesign --verify --strict "$dmg"
+          xcrun stapler validate "$dmg"
+          spctl --assess --type open --context context:primary-signature "$dmg"
+          mount=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/plugable-chat.app"
+          codesign --verify --deep --strict "$app"
+          for item in "$app" "$app/Contents/MacOS/PlugableMLX" "$dmg"; do
+            codesign -dv --verbose=4 "$item" 2>&1 | grep '^Authority=Developer ID Application:'
+          done
+          xcrun stapler validate "$app"
+          spctl --assess --type execute "$app"
+          test -s "$app/Contents/Resources/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib"
+          "$app/Contents/MacOS/plugable-chat" --version | grep -F "$PLUGABLE_CHAT_GIT_SHA"
+          metal=$(swift -e 'import Metal; print(MTLCreateSystemDefaultDevice() == nil ? "absent" : "available")')
+          if [[ "$metal" == available ]]; then
+            bash mac-mlx/install-model.sh
+            node scripts/ci/desktop-journeys.mjs "$app/Contents/MacOS/plugable-chat" continuity mlx-qwen3.5-4b
           else
-            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_ISSUER APPLE_API_KEY APPLE_API_PRIVATE_KEY
-            export APPLE_SIGNING_IDENTITY="-"
-            echo "::warning::Apple Developer ID secrets are not all set: the Mac build is signed ad hoc and not notarized."
-            echo "MACOS_SIGNING=ad-hoc" >> "$GITHUB_ENV"
+            echo "::warning::No Metal GPU. Signed image needs physical Mac validation before publication."
+            echo "MLX conversation unverified on runner. Complete physical Mac acceptance before approving publication." >> "$GITHUB_STEP_SUMMARY"
           fi
-          node node_modules/@tauri-apps/cli/tauri.js build \
-            --config "$RUNNER_TEMP/tauri.release.json" \
-            --bundles app,dmg
-          rm -f "$RUNNER_TEMP/AuthKey.p8"
-
-      - name: Verify the signature, and say what kind it is
-        run: |
-          set -euo pipefail
-          app=$(find target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)
-          test -n "$app" || { echo "::error::no .app bundle was built"; exit 1; }
-          codesign --verify --deep --strict --verbose=2 "$app"
-          codesign -dv --verbose=2 "$app" 2>&1 | grep -E "Authority|Signature|TeamIdentifier|flags" || true
-          {
-            echo "### macOS signing"
-            echo "Mode: **$MACOS_SIGNING**"
-            if [ "$MACOS_SIGNING" = "developer-id" ]; then
-              dmg=$(find target/release/bundle/dmg -name '*.dmg' | head -n 1)
-              xcrun stapler validate "$dmg" && echo "Notarization ticket: stapled"
-              spctl --assess --type execute --verbose=2 "$app" 2>&1 || true
-            else
-              echo "Ad hoc signature only: Gatekeeper will warn on first open (right-click, Open)."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-          # Fail on a Developer ID build that is not actually notarized.
-          if [ "$MACOS_SIGNING" = "developer-id" ]; then
-            dmg=$(find target/release/bundle/dmg -name '*.dmg' | head -n 1)
-            xcrun stapler validate "$dmg"
-          fi
-
-      # Run what we are about to publish. rc15's Mac file was signed and complete but could not start.
-      - name: Run the app headless and check that its AI engine loads
-        run: |
-          set -euo pipefail
-          app=$(find target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)
-          bash scripts/ci/mac-engine-loads.sh "$app" 150
 
       - name: Collect release files and checksums
         run: |
@@ -528,7 +565,9 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Publish GitHub Release
+    # Independent human checkpoint after the signed artifacts are available for installed tests.
+    name: Publish only after signed installer and physical Mac acceptance
+    environment: release-signing
     needs: [verify-tag, release-evidence, build-windows, build-macos, build-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 15

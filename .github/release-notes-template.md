@@ -8,7 +8,7 @@ Pick your computer from the **Assets** list below.
 | Windows, managed by IT | `plugable-chat_<version>_x64_en-US.msi` | Tested, same checks as the setup file |
 | Linux preview (any distribution) | `plugable-chat_<version>_amd64.AppImage` | Built and signed in CI; not yet run-tested |
 | Linux preview (Debian/Ubuntu or Fedora/RHEL) | `.deb` or `.rpm` | Built and signed in CI; not yet run-tested |
-| macOS (Apple Silicon, M1 or later) | `plugable-chat_<version>_aarch64.dmg` | Built in CI and signed (ad hoc). **rc15's Mac file did not start; fixed in rc16**, and CI now launches the app and checks that its AI engine loads. A full chat on a Mac has been checked by hand only on one machine. Until Apple notarization is set up, macOS asks you to confirm the first open (right-click, *Open*) |
+| macOS 26 or later (Apple Silicon) | `plugable-chat_<version>_aarch64.dmg` | Drag Plugable Chat to Applications. The first launch downloads about 3.1 GB of Qwen model files. |
 
 **Windows needs an NVIDIA RTX graphics card of the Ampere generation or newer** (RTX 30-series or later). Older cards such as
 the Tesla T4 or RTX 20-series are not supported. Plan for about 6 GB of free disk space and an internet connection the first
