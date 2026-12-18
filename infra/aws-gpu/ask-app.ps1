@@ -72,7 +72,10 @@ if (-not $Warm -and (-not $Question -or -not $PutUrl)) { throw "-Question and -P
 # stdout goes to a file so the wait below can watch it.
 $q = $Question.Replace("'", "''")
 $promptLine = if ($Warm) { "" } else { "`$env:PLUGABLE_INITIAL_PROMPT = '$q'" }
+# Each question ends with a forced stop. Sharing crash counters across
+# independent launches can disable the GPU before the next question.
 Set-Content "$work\launch-ask.ps1" @"
+`$env:PLUGABLE_CHAT_HOME = "C:\gpu\chicago-$(New-Guid)"
 `$env:PLUGABLE_MODEL = '$Model'
 $promptLine
 `$env:PLUGABLE_ENABLE_DEMO_DB = 'true'

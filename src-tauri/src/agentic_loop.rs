@@ -68,7 +68,7 @@ pub enum AgenticLoopAction {
 /// Groups the configuration parameters that define loop behavior.
 #[derive(Clone)]
 pub struct AgenticLoopConfig {
-    pub mlx_demo_query: bool,
+    pub demo_aggregate: bool,
     /// Unique identifier for this chat session
     pub chat_id: String,
     /// Generation ID for cancellation tracking
@@ -528,7 +528,7 @@ pub async fn execute_builtin_tool_call(
                 }
             };
 
-            if config.mlx_demo_query && source_id != crate::demo_schema::EMBEDDED_DEMO_SOURCE_ID {
+            if config.demo_aggregate && source_id != crate::demo_schema::EMBEDDED_DEMO_SOURCE_ID {
                 return ("This query requires the selected sample database.".into(), true);
             }
             // Execute via database toolbox
@@ -766,7 +766,7 @@ pub async fn run_agentic_loop(
             }
         }
 
-        let mlx_sql = config.mlx_demo_query && loop_iteration_index == 0;
+        let mlx_sql = mlx && config.demo_aggregate && loop_iteration_index == 0;
         if mlx && loop_iteration_index == 0 {
             if let Some(answer) = crate::local_answers::arithmetic(&config.original_message) {
                 let _ = app_handle.emit("chat-token", &answer);
@@ -1520,10 +1520,12 @@ pub async fn run_agentic_loop(
             break;
         }
 
-        if mlx_sql && tool_results.len()==1 && !tool_results[0].2 {
-            if let Some(answer)=crate::local_answers::render_rows(&tool_results[0].1) {
-                let _=app_handle.emit("chat-token",&answer);
-                final_response=answer;
+        // Foundry can narrate its internal planning when asked to repeat a query
+        // result. A single verified sample aggregate already supplies the answer.
+        if config.demo_aggregate && loop_iteration_index == 0 {
+            if let Some(answer) = sample_answer(&tool_results) {
+                let _ = app_handle.emit("chat-token", &answer);
+                final_response = answer;
                 break;
             }
         }
@@ -1738,6 +1740,15 @@ async fn save_finished_chat(
     crate::chat_persistence::untrack_inflight(&config.chat_id);
 }
 
+fn sample_answer(results: &[(ParsedToolCall, String, bool)]) -> Option<String> {
+    match results {
+        [(call, output, false)] if call.server == "builtin" && call.tool == "sql_select" => {
+            crate::local_answers::render_rows(output)
+        }
+        _ => None,
+    }
+}
+
 /// A drop during private reasoning leaves no assistant text. Consecutive questions
 /// made Qwen try to satisfy both requests on recovery. Mark the boundary only in
 /// inference input so the persisted transcript contains no synthetic answers.
@@ -1776,6 +1787,22 @@ pub(crate) fn answer_after_reasoning(text: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_single_successful_builtin_query_can_supply_the_sample_answer() {
+        let call = ParsedToolCall {
+            server: "builtin".into(), tool: "sql_select".into(),
+            arguments: json!({}), raw: String::new(), id: None,
+        };
+        let mut result = (call, r#"{"success":true,"row_count":1,"columns":["total"],"rows":[[17]]}"#.to_string(), false);
+        assert_eq!(sample_answer(&[result.clone()]).as_deref(), Some("total: 17"));
+        assert!(sample_answer(&[result.clone(), result.clone()]).is_none());
+        result.2 = true;
+        assert!(sample_answer(&[result.clone()]).is_none());
+        result.2 = false;
+        result.0.server = "external".into();
+        assert!(sample_answer(&[result]).is_none());
+    }
 
     #[test]
     fn interrupted_reasoning_leaves_only_the_new_request_pending() {

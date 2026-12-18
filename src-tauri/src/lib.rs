@@ -1440,7 +1440,7 @@ async fn chat(
         generation_id,
         title: title.clone(),
         original_message: message.clone(),
-        mlx_demo_query: model_name == local_answers::MODEL && only_demo
+        demo_aggregate: only_demo
             && tool_filter.builtin_allowed("sql_select") && local_answers::aggregate_request(&message),
         model_name,
         reasoning_effort,
