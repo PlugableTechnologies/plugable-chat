@@ -1033,6 +1033,7 @@ pub enum FoundryMsg {
     Chat {
         model: String,
         chat_history_messages: Vec<ChatMessage>,
+        mlx_sql: bool,
         reasoning_effort: String,
         /// Optional OpenAI-format tools for native tool calling
         native_tool_specs: Option<Vec<OpenAITool>>,

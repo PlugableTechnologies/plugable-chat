@@ -171,7 +171,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const replies = join(work, 'replies.jsonl');
     const prompts = join(work, 'questions.json');
     const cache = process.env.PLUGABLE_JOURNEY_EMBEDDING_CACHE;
-    if (suite === 'Chicago' && cache) {
+    const seed = !!cache && (suite === 'Chicago' || model === 'mlx-qwen3.5-4b');
+    if (seed) {
         cpSync(cache,join(work,'profile','data','models','fastembed'), {recursive:true});
     }
     const {args, rest, startupSeconds} = launchArgs(work, suite, model);
@@ -191,7 +192,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const {pass,matches} = evaluate(suite,records);
     const scenario = Object.keys(catalog.scenarios).find(key => catalog.scenarios[key].fixture === suite);
     if (!scenario) throw Error('Missing desktop scenario ' + suite);
-    const report = {suite, scenario, checkedLogs, seededEmbeddingCache:suite === 'Chicago' && !!cache, catalogVersion:catalog.version, driver:'native-cli', executableSha256:hash.digest('hex'), platform:platform(), arch:arch(), os:release(),
+    const report = {suite, scenario, checkedLogs, seededEmbeddingCache:seed, catalogVersion:catalog.version, driver:'native-cli', executableSha256:hash.digest('hex'), platform:platform(), arch:arch(), os:release(),
         models:[...new Set(records.map(r => r.model))], status:result.status, signal:result.signal, error:result.error?.message,
         pass:pass && !result.error && result.status === 0, matches};
     writeFileSync(join(work,'report.json'), JSON.stringify(report,null,2));

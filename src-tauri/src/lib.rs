@@ -12,6 +12,7 @@
 pub mod actors;
 pub mod app_log;
 pub mod agentic_loop;
+mod local_answers;
 pub mod agentic_state;
 pub mod sql_tables;
 pub mod app_state;
@@ -959,6 +960,11 @@ async fn chat(
     // Compute effective tables (explicit attachments + always-on tables)
     // Schema search only runs when we have effective tables to work with
     let has_effective_tables = !turn_attached_tables.is_empty() || !always_on_tables.is_empty();
+    let only_demo = has_effective_tables
+        && turn_attached_tables.iter().all(|t| local_answers::is_demo(&t.source_id,&t.table_fq_name))
+        && always_on_tables.iter().all(|t| local_answers::is_demo(&t.source_id,&t.table_fq_name))
+        && attached_files.is_empty() && attached_tabular_files.is_empty() && attached_tools.is_empty()
+        && always_on_mcp_tools.is_empty() && always_on_rag_paths.is_empty();
     let should_run_schema_search = has_effective_tables 
         && (schema_search_enabled || internal_schema_search || sql_select_enabled);
     
@@ -1314,7 +1320,20 @@ async fn chat(
     );
     
     // Build system prompt from state machine (single source of truth)
-    let system_prompt = initial_state_machine.build_system_prompt();
+    // Qwen receives native tool schemas through its template. Duplicating tool instructions
+    // here makes small models invent parameter names and lose conversational context.
+    let system_prompt = if model == local_answers::MODEL && !has_attachments
+        && !has_effective_tables && always_on_rag_paths.is_empty()
+        && attached_tabular_files.is_empty() && !python_tool_mode && format_config.native_enabled()
+    {
+        if openai_tools.as_ref().is_some_and(|tools| !tools.is_empty()) {
+            format!("{configured_system_prompt} Use only the supplied functions and their exact parameter names and types.")
+        } else {
+            configured_system_prompt.clone()
+        }
+    } else {
+        initial_state_machine.build_system_prompt()
+    };
     
     // Log operational mode from Tier 1
     let operational_mode_name = {
@@ -1421,6 +1440,8 @@ async fn chat(
         generation_id,
         title: title.clone(),
         original_message: message.clone(),
+        mlx_demo_query: model_name == local_answers::MODEL && only_demo
+            && tool_filter.builtin_allowed("sql_select") && local_answers::aggregate_request(&message),
         model_name,
         reasoning_effort,
         python_tool_mode,

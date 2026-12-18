@@ -70,7 +70,11 @@ fn record_model_state_for_tests(state: &ModelState) {
 // and DEFAULT_FALLBACK_MODEL are now imported from sibling modules.
 // See: super::stream_handler, super::request_builder, super::service_manager
 
+#[cfg(target_os="macos")]
+mod mlx;
+
 pub struct ModelGatewayActor {
+    use_mlx: bool,
     foundry_msg_rx: mpsc::Receiver<FoundryMsg>,
     port: Option<u16>,
     model_id: Option<String>,
@@ -129,9 +133,18 @@ impl ModelGatewayActor {
             .build()
             .expect("Failed to create HTTP client");
 
-        let (sdk, sdk_init_error) = Self::resolve_sdk_backend(&app_handle_for_backend);
+        #[cfg(target_os="macos")]
+        let use_mlx = mlx::selected(&app_handle_for_backend);
+        #[cfg(not(target_os="macos"))]
+        let use_mlx = false;
+        let (sdk, sdk_init_error) = if use_mlx {
+            (None, None)
+        } else {
+            Self::resolve_sdk_backend(&app_handle_for_backend)
+        };
 
         Self {
+            use_mlx,
             foundry_msg_rx,
             port: None,
             model_id: None,
@@ -676,7 +689,7 @@ impl ModelGatewayActor {
     /// Report current status to the startup coordinator
     fn report_to_startup_coordinator(&self) {
         if let Some(tx) = &self.startup_tx {
-            let foundry_status = if self.port.is_some() {
+            let foundry_status = if self.port.is_some() || (self.use_mlx && matches!(self.model_state,ModelState::Ready{..})) {
                 ResourceStatus::Ready
             } else {
                 ResourceStatus::Initializing
@@ -908,31 +921,32 @@ impl ModelGatewayActor {
     }
 
     pub async fn run(mut self) {
-        println!("Initializing Foundry Local Manager via CLI...");
+        println!("Initializing local model gateway...");
         
         // Emit initial Initializing state
         self.emit_model_state_changed();
 
         // Try to start the service or ensure it's running
-        if let Err(e) = self.ensure_service_running().await {
-            println!(
-                "Warning: Failed to ensure Foundry service is running: {}",
-                e
-            );
-            let failure = match &self.sdk_init_error {
-                Some(sdk_err) => crate::startup_failure::StartupFailure::RuntimeLoadFailed {
-                    error: format!("{sdk_err}; fallback also failed: {e}"),
-                },
-                None => crate::startup_failure::StartupFailure::ServiceStartFailed { error: e.to_string() },
-            };
-            let msg = self.describe_startup_failure(&failure);
-            self.transition_to_service_unavailable(msg);
+        if !self.use_mlx {
+            if let Err(e) = self.ensure_service_running().await {
+                println!(
+                    "Warning: Failed to ensure Foundry service is running: {}",
+                    e
+                );
+                let failure = match &self.sdk_init_error {
+                    Some(sdk_err) => crate::startup_failure::StartupFailure::RuntimeLoadFailed {
+                        error: format!("{sdk_err}; fallback also failed: {e}"),
+                    },
+                    None => crate::startup_failure::StartupFailure::ServiceStartFailed { error: e.to_string() },
+                };
+                let msg = self.describe_startup_failure(&failure);
+                self.transition_to_service_unavailable(msg);
+            }
+
+            // What Windows says is installed, independent of the engine, so a later "no GPU" can be
+            // explained. Runs beside start-up; the report lands in the logs folder.
+            tokio::task::spawn_blocking(crate::preflight::build_report_blocking);
         }
-
-        // What Windows says is installed, independent of the engine, so a later "no GPU" can be
-        // explained. Runs beside start-up; the report lands in the logs folder.
-        tokio::task::spawn_blocking(crate::preflight::build_report_blocking);
-
         // Initialize CPU embedding model at startup for search during chat. It starts here, in
         // parallel with GPU provider registration (which can take 15 minutes on a first run),
         // because the two use different network hosts and neither needs the other. It used to
@@ -949,43 +963,53 @@ impl ModelGatewayActor {
             });
         }
 
-        // GPU providers must be registered before the catalog and model selection are read.
-        self.register_gpu_execution_providers().await;
-
-        // Try to get the port and EPs with retries
-        // Foundry may take time to start up, so we retry with exponential backoff
-        // 8 retries × 1.5x backoff (2s initial, 10s max) = ~45 seconds max wait
-        let connected = self.update_connection_info_with_retry(8, Duration::from_secs(2))
-            .await;
-        
-        // If connection failed and we're still in Initializing, transition to ServiceUnavailable
-        if !connected && matches!(self.model_state, ModelState::Initializing) {
-            let failure = crate::startup_failure::StartupFailure::NotConnected {
-                runtime_error: self.sdk_init_error.clone(),
-            };
-            let msg = self.describe_startup_failure(&failure);
-            self.transition_to_service_unavailable(msg);
-        }
-
-        // The catalog has been read: report both views of the GPU now that the engine has answered.
-        tokio::task::spawn_blocking(crate::preflight::build_report_blocking);
-        super::gpu_registration::spawn_hardware_watcher(self.app_handle.clone());
-
-        // Pre-warm the HTTP connection pool so first chat request doesn't pay connection cost
-        self.prewarm_http_connection().await;
-
-        // Pre-warm the SELECTED model (from settings or fallback), NOT the first model!
-        // The model_id is set by update_connection_info() which respects settings.
-        if let Some(selected_model) = self.model_id.clone() {
-            println!("FoundryActor: Pre-warming selected model: {}", selected_model);
-            self.prewarm_model_in_background(selected_model);
+        #[cfg(target_os="macos")]
+        let mut worker = None;
+        if self.use_mlx {
+            #[cfg(target_os="macos")]
+            let _ = self.start_mlx(&mut worker).await;
         } else {
-            println!("FoundryActor: No model selected yet, skipping pre-warm");
-        }
+            // GPU providers must be registered before the catalog and model selection are read.
+            self.register_gpu_execution_providers().await;
 
-        // The CPU embedding model was started before GPU registration (see below).
+            // Try to get the port and EPs with retries
+            // Foundry may take time to start up, so we retry with exponential backoff
+            // 8 retries × 1.5x backoff (2s initial, 10s max) = ~45 seconds max wait
+            let connected = self.update_connection_info_with_retry(8, Duration::from_secs(2))
+                .await;
+
+            // If connection failed and we're still in Initializing, transition to ServiceUnavailable
+            if !connected && matches!(self.model_state, ModelState::Initializing) {
+                let failure = crate::startup_failure::StartupFailure::NotConnected {
+                    runtime_error: self.sdk_init_error.clone(),
+                };
+                let msg = self.describe_startup_failure(&failure);
+                self.transition_to_service_unavailable(msg);
+            }
+
+            // The catalog has been read: report both views of the GPU now that the engine has answered.
+            tokio::task::spawn_blocking(crate::preflight::build_report_blocking);
+            super::gpu_registration::spawn_hardware_watcher(self.app_handle.clone());
+
+            // Pre-warm the HTTP connection pool so first chat request doesn't pay connection cost
+            self.prewarm_http_connection().await;
+
+            // Pre-warm the SELECTED model (from settings or fallback), NOT the first model!
+            // The model_id is set by update_connection_info() which respects settings.
+            if let Some(selected_model) = self.model_id.clone() {
+                println!("FoundryActor: Pre-warming selected model: {}", selected_model);
+                self.prewarm_model_in_background(selected_model);
+            } else {
+                println!("FoundryActor: No model selected yet, skipping pre-warm");
+            }
+        }
 
         while let Some(msg) = self.foundry_msg_rx.recv().await {
+            #[cfg(target_os="macos")]
+            if self.use_mlx && !matches!(&msg, FoundryMsg::GetEmbedding{..} | FoundryMsg::GetGpuEmbeddingModel{..} | FoundryMsg::GetCachedModels{..} | FoundryMsg::GetCurrentModel{..} | FoundryMsg::GetModelState{..}) {
+                self.mlx_message(msg,&mut worker).await;
+                continue;
+            }
             match msg {
                 FoundryMsg::GetEmbedding { text, use_gpu, respond_to } => {
                     // Select the appropriate model based on use_gpu flag:
@@ -1191,6 +1215,7 @@ impl ModelGatewayActor {
                     let _ = respond_to.send(true);
                 }
                 FoundryMsg::Chat {
+                    mlx_sql: _,
                     model: requested_model,
                     chat_history_messages,
                     reasoning_effort,
