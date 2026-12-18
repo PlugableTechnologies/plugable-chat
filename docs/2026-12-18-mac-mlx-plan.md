@@ -1,16 +1,39 @@
 # Plugable Chat 1.0 Mac model decision
 
-Updated 2026-12-18 Pacific. **Prototype Qwen 3.5 4B on MLX with separate handling for SQL and arithmetic. Keep the release blocked.** Phi-4 Mini did not qualify as an automatic fallback. No production model, installer or signing settings changed.
+Updated 2026-12-18 Pacific. **Keep direct Swift MLX with Qwen 3.5 4B as the Mac candidate.** The installed development build passed the two-hour native test. Stable distribution remains blocked. The previous Python trials below explain the decision to split database queries and arithmetic from ordinary chat.
+
+## Installed app evidence
+
+[Implementation](https://github.com/PlugableTechnologies/plugable-chat/commit/6155698739f4bf438f98f6c757f0dbc01054f430) · [Hashes, counts and timings](2026-12-18-mac-installed-mlx.json) · [Build and test steps](../mac-mlx/README.md)
+
+On an M5 Max with 128 GiB and macOS 27.4, the app installed from an ad hoc disk image completed **321 batches in 7,206 seconds** without retries, crashes or stalls. The Tauri debug app launched a Release Swift worker using mlx-swift 0.33.1, mlx-swift-lm 3.33.0 and the pinned Qwen 4-bit snapshot. Its version reported 6155698 with a dirty marker. The only tracked difference at verification was an unrelated local skill edit. The executable, worker, Metal library, image and seven model files passed integrity checks after testing.
+
+| Repeated native suite | Batches | Correct / attempted | Median turn | Slowest turn |
+| --- | ---: | ---: | ---: | ---: |
+| Smoke | 35 | 35 / 35 | 160 ms | 225 ms |
+| Ten-turn continuity | 107 | 1,070 / 1,070 | 420 ms | 5,607 ms |
+| Synthetic quality | 72 | 3,600 / 3,600 | 467.5 ms | 13,070 ms |
+| Chicago | 107 | 749 / 749 | 1,424 ms | 6,457 ms |
+
+Durations come from the turn recorder and exclude app startup. Each Chicago answer had exactly one recorded query and matching returned values. No final reply contained reasoning tags or tool-call markup. A separate installed test called the real local echo and multiplication MCP tools exactly once each, checked typed arguments, matched tool results and obtained the requested bare values. Automatic approval was confined to that fixture. Smoke exercises the calculator. The continuity suite exercises actual model inference.
+
+Earlier builds lost a location update, exhausted the generation budget and exposed a tool call as a reply. Follow-ups and concise replies now use direct decoding. Numeric MCP arguments follow the declared schema. A separate answer step cannot repeat the external action. Rust computes supported exact arithmetic and renders small successful SQL results. The optimized SQL prompt uses only the bundled Chicago schema and its category vocabulary. Correctness on unrelated databases is still open.
+
+Local preflight passed 216 frontend tests, 844 Rust tests and a separate live SQLite test. There were 23 ignored Rust tests. Actionlint, zizmor, cargo-deny and osv-scanner were unavailable. The mocked Playwright suite passed 138 executions over three repetitions with retries disabled. [CI passed](https://github.com/PlugableTechnologies/plugable-chat/actions/runs/50321494677). An [early Windows run](https://github.com/PlugableTechnologies/plugable-chat/actions/runs/50321493686) fetched an older installer and encountered HTTP 502. The [matching Windows run](https://github.com/PlugableTechnologies/plugable-chat/actions/runs/50326199502) had 19 passes and one skip in the JUnit reports. Windows Error Reporting produced no minidump within 90 seconds.
+
+### Remaining gates
+
+The hidden native driver restarts the app with fresh profiles and a seeded embedding cache. Repeated short synthetic prompts measure this application path, including deterministic calculation. They do not establish general model accuracy, continuous residency, first-install downloads or visible UI usability. CI still builds the ordinary app. Keep MLX opt-in until packaging, first-run setup, signature review, notarization, a clean release build, smaller-memory Macs, held-out database and language cases, interrupted connections, approval rejection, sleep, live authentication, Windows GPU validation and user sessions have evidence. Keep Phi out of automatic fallback.
 
 ## Decisions
 
 - Keep Microsoft Foundry Local on Windows with the existing NVIDIA release gate. Keep Linux as a preview.
-- On Apple Silicon, test a Swift MLX provider through [Apple Foundation Models](https://developer.apple.com/foundation-models-framework/) on macOS 27. The [MLX adapter](https://github.com/ml-explore/mlx-swift-lm/blob/main/Libraries/MLXFoundationModels/README.md) needs the 27 SDK. Evaluate direct Swift MLX on macOS 26 before promising support. Test availability with Apple Intelligence disabled. Keep Mac Foundry available for comparison until the replacement qualifies.
+- Use direct Swift MLX on Apple Silicon for the current candidate. A separate integration through [Apple Foundation Models](https://developer.apple.com/foundation-models-framework/) on macOS 27 remains unevaluated. The [MLX adapter](https://github.com/ml-explore/mlx-swift-lm/blob/main/Libraries/MLXFoundationModels/README.md) needs the 27 SDK. Evaluate direct Swift MLX on macOS 26 before promising support. Test availability with Apple Intelligence disabled. Keep Mac Foundry available for comparison until the replacement qualifies.
 - Treat Apple's system model as a separate candidate for lightweight tasks on eligible machines. Do not silently switch models, use cloud inference, or claim that downloaded Qwen weights are part of Apple Intelligence.
 - Keep data access, approvals, history, search and verification in Rust. Give the model scoped schema information, execute validated queries once, and show the returned rows with a source link. Use application code for numeric operations. An explanation can accompany verified results but must never delay or replace them.
 - Keep the original [release gates](1.0-validation.md). No standalone benchmark qualifies the packaged application.
 
-## Measured evidence
+## Earlier standalone Python evidence
 
 [Aggregate records and hashes](2026-12-18-mlx-metrics.json) from [repository revision 7638ae2](https://github.com/PlugableTechnologies/plugable-chat/commit/7638ae2d68dbb240c614f94e2dad115c0eed255c). Mac M5 Max, 128 GiB unified memory, macOS 27.4, Python 3.12.13, MLX and Metal 0.33.0, mlx-lm 0.32.2. Verified [Qwen weights](https://huggingface.co/mlx-community/Qwen3.5-4B-4bit/tree/0e7ffd5c629ef7719d4cbc04069232580bfa9d9c) and [Phi weights](https://huggingface.co/mlx-community/Phi-4-mini-instruct-4bit/tree/ac1c269cb4222a4e136a3d09edad301056c1f36a) against the repository hashes. Loaded from local files with Hub access disabled and without remote Python code.
 
@@ -56,7 +79,9 @@ The q6 run used the q5 SQL path in a mixed workload. The model saw the schema an
 
 Keep the 4B class as the initial memory target. The checked MLX 4-bit repositories list [Qwen3.8-27B at 16.1 GB](https://huggingface.co/mlx-community/Qwen3.8-27B-4bit/tree/main), [Qwen3.8-Flash-Next at 112 GB](https://huggingface.co/mlx-community/Qwen3.8-Flash-Next-4bit/tree/main) and [Qwen4-35B-A3B at 32.2 GB](https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit/tree/main), versus 3.06 GB for Qwen3.5-4B. These are download sizes. Active parameters per token do not measure resident memory. No same-size official replacement was found. The [community 4B distillation](https://huggingface.co/empero-ai/Qwen3.8-4B-Distill) uses a Qwen3.5 student. Keep it outside the default catalog pending provenance, license and full local evaluation. No newer weights were installed or benchmarked.
 
-## Implementation and exit checks
+## Original implementation targets and exit checks
+
+The installed evidence above records partial completion of these targets. Keep the unverified cases in the release matrix.
 
 1. Introduce provider-neutral generation and cancellation above the Foundry backend. Verify streaming, stop, retry, offline startup and history restoration in a signed Mac test build. Confirm existing Windows behavior is unchanged.
 2. Implement the split query path in Rust with scoped schema discovery, validated read-only calls and immediate result rendering. Add held-out datasets, unusual capitalization, joins, empty results, malformed queries and rejected writes. Require seven of seven Chicago answers with matching tool evidence and no invented values.

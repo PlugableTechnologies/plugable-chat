@@ -1,0 +1,52 @@
+{
+  "commit": "6155698739f4bf438f98f6c757f0dbc01054f430",
+  "localDirty": true,
+  "sha256": {
+    "app": "3413e312a3fb578f960a434060a1d8ead9f8f0637e7a1543870cd1fc7e49befb",
+    "worker": "ef30a4568db6e3c2ae700c1747c37fd087732679c385ab2e76886e532058e1cb",
+    "metal": "51ac5323d9ecccaab2761d6f06e1016a08e0a3832af30220acbfd00e48f8d09d",
+    "dmg": "af22f7a5e9dc1244de975d33d052f0deb1efdb9ec09b47a4c3dc075bd008e1fb",
+    "soakReport": "cc95b59032aa8ee9a353c055ea3e22ee554c0f574f315aebafe05150461a5831",
+    "orderedReplyHashes": "1297d3fd0222c68592915f36a1a603621e01750191c9332028d22fcda852edf1",
+    "localMcp": "94d28402871a159ef6811ed8d7489108e4354c9cdb41a2f5b7667ffd51b870fe"
+  },
+  "model": "mlx-qwen3.5-4b",
+  "started": "2026-12-18T14:59:08.371Z",
+  "durationSeconds": 7206,
+  "retries": 0,
+  "pass": true,
+  "suites": {
+    "continuity": {
+      "batches": 107,
+      "correct": 1070,
+      "calls": 0,
+      "turns": 1070,
+      "medianMs": 420,
+      "maxMs": 5607
+    },
+    "quality": {
+      "batches": 72,
+      "correct": 3600,
+      "calls": 0,
+      "turns": 3600,
+      "medianMs": 467.5,
+      "maxMs": 13070
+    },
+    "Chicago": {
+      "batches": 107,
+      "correct": 749,
+      "calls": 749,
+      "turns": 749,
+      "medianMs": 1424,
+      "maxMs": 6457
+    },
+    "smoke": {
+      "batches": 35,
+      "correct": 35,
+      "calls": 0,
+      "turns": 35,
+      "medianMs": 160,
+      "maxMs": 225
+    }
+  }
+}
