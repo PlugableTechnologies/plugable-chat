@@ -1,0 +1,470 @@
+{
+  "type": "MLX Python exploration only",
+  "base": "7638ae2d68dbb240c614f94e2dad115c0eed255c",
+  "runs": {
+    "q1": {
+      "model": "Qwen3.5-4B-4bit",
+      "rawSha256": "a921effa4e5ba174725feea22a0ef5d54b2a1ad75bb154399471da58c2f0c80d",
+      "seconds": 26.386,
+      "turns": 70,
+      "peakMlxBytes": 3216284348,
+      "counts": {
+        "smoke": {
+          "correct": 1,
+          "turns": 1,
+          "passed": 1,
+          "suites": 1,
+          "errors": 0,
+          "medianMs": 2901,
+          "maxMs": 2901,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "continuity": {
+          "correct": 10,
+          "turns": 10,
+          "passed": 1,
+          "suites": 1,
+          "errors": 0,
+          "medianMs": 81.5,
+          "maxMs": 359,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "quality": {
+          "correct": 38,
+          "turns": 50,
+          "passed": 0,
+          "suites": 1,
+          "errors": 0,
+          "medianMs": 118.5,
+          "maxMs": 196,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "MCP": {
+          "correct": 1,
+          "turns": 2,
+          "passed": 0,
+          "suites": 1,
+          "errors": 0,
+          "medianMs": 706,
+          "maxMs": 773,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "Chicago": {
+          "correct": 5,
+          "turns": 7,
+          "passed": 0,
+          "suites": 1,
+          "errors": 1,
+          "medianMs": 817,
+          "maxMs": 7914,
+          "capped": 1,
+          "cappedAfterTool": 0
+        }
+      }
+    },
+    "p1": {
+      "model": "Phi-4-mini-instruct-4bit",
+      "rawSha256": "d40aa665b322b97919ea846c21af2155a0e1f855e2e2e1c78903e220dde87d1a",
+      "seconds": 29.025,
+      "turns": 70,
+      "peakMlxBytes": 2794862978,
+      "counts": {
+        "smoke": {
+          "correct": 1,
+          "turns": 1,
+          "passed": 1,
+          "suites": 1,
+          "errors": 0,
+          "medianMs": 986,
+          "maxMs": 986,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "continuity": {
+          "correct": 9,
+          "turns": 10,
+          "passed": 0,
+          "suites": 1,
+          "errors": 0,
+          "medianMs": 51,
+          "maxMs": 74,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "quality": {
+          "correct": 23,
+          "turns": 50,
+          "passed": 0,
+          "suites": 1,
+          "errors": 1,
+          "medianMs": 100.5,
+          "maxMs": 6893,
+          "capped": 1,
+          "cappedAfterTool": 0
+        },
+        "MCP": {
+          "correct": 1,
+          "turns": 2,
+          "passed": 0,
+          "suites": 1,
+          "errors": 1,
+          "medianMs": 601,
+          "maxMs": 785,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "Chicago": {
+          "correct": 4,
+          "turns": 7,
+          "passed": 0,
+          "suites": 1,
+          "errors": 2,
+          "medianMs": 985,
+          "maxMs": 7493,
+          "capped": 1,
+          "cappedAfterTool": 1
+        }
+      }
+    },
+    "q2": {
+      "model": "Qwen3.5-4B-4bit",
+      "rawSha256": "d15b06842627f47c25de579a2061ffe7f4dc0491d69dab245465dedd399e90a4",
+      "seconds": 714.801,
+      "turns": 70,
+      "peakMlxBytes": 3210074806,
+      "counts": {
+        "smoke": {
+          "correct": 1,
+          "turns": 1,
+          "passed": 1,
+          "suites": 1,
+          "errors": 0,
+          "medianMs": 2564,
+          "maxMs": 2564,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "continuity": {
+          "correct": 10,
+          "turns": 10,
+          "passed": 1,
+          "suites": 1,
+          "errors": 0,
+          "medianMs": 3930,
+          "maxMs": 11641,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "quality": {
+          "correct": 48,
+          "turns": 50,
+          "passed": 0,
+          "suites": 1,
+          "errors": 2,
+          "medianMs": 3608.5,
+          "maxMs": 67893,
+          "capped": 2,
+          "cappedAfterTool": 0
+        },
+        "MCP": {
+          "correct": 2,
+          "turns": 2,
+          "passed": 1,
+          "suites": 1,
+          "errors": 0,
+          "medianMs": 7564.5,
+          "maxMs": 8375,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "Chicago": {
+          "correct": 3,
+          "turns": 7,
+          "passed": 0,
+          "suites": 1,
+          "errors": 3,
+          "medianMs": 56485,
+          "maxMs": 67612,
+          "capped": 3,
+          "cappedAfterTool": 3
+        }
+      }
+    },
+    "q3": {
+      "model": "Qwen3.5-4B-4bit",
+      "rawSha256": "06978eba80ecf09213b1b25f28baa755c357fd686dc21ae293d7f2e3f438a2e4",
+      "seconds": 7293.824,
+      "turns": 626,
+      "peakMlxBytes": 3221757242,
+      "counts": {
+        "smoke": {
+          "correct": 5,
+          "turns": 5,
+          "passed": 5,
+          "suites": 5,
+          "errors": 0,
+          "medianMs": 2906,
+          "maxMs": 3594,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "continuity": {
+          "correct": 90,
+          "turns": 90,
+          "passed": 9,
+          "suites": 9,
+          "errors": 0,
+          "medianMs": 3079.5,
+          "maxMs": 41799,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "quality": {
+          "correct": 443,
+          "turns": 450,
+          "passed": 4,
+          "suites": 9,
+          "errors": 7,
+          "medianMs": 4044.5,
+          "maxMs": 75655,
+          "capped": 7,
+          "cappedAfterTool": 0
+        },
+        "MCP": {
+          "correct": 18,
+          "turns": 18,
+          "passed": 9,
+          "suites": 9,
+          "errors": 0,
+          "medianMs": 9470,
+          "maxMs": 36520,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "Chicago": {
+          "correct": 18,
+          "turns": 63,
+          "passed": 0,
+          "suites": 9,
+          "errors": 43,
+          "medianMs": 70786,
+          "maxMs": 150753,
+          "capped": 43,
+          "cappedAfterTool": 35
+        }
+      }
+    },
+    "p3": {
+      "model": "Phi-4-mini-instruct-4bit",
+      "rawSha256": "4bdd1c203cef13e5547e579f89628b2c312b2f7c6d64c279c56a7657bb0d9073",
+      "seconds": 7266.957,
+      "turns": 12788,
+      "peakMlxBytes": 3040684758,
+      "counts": {
+        "smoke": {
+          "correct": 87,
+          "turns": 92,
+          "passed": 87,
+          "suites": 92,
+          "errors": 0,
+          "medianMs": 59.5,
+          "maxMs": 925,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "continuity": {
+          "correct": 1639,
+          "turns": 1840,
+          "passed": 3,
+          "suites": 184,
+          "errors": 0,
+          "medianMs": 138,
+          "maxMs": 334,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "quality": {
+          "correct": 4066,
+          "turns": 9200,
+          "passed": 0,
+          "suites": 184,
+          "errors": 62,
+          "medianMs": 103,
+          "maxMs": 78984,
+          "capped": 62,
+          "cappedAfterTool": 0
+        },
+        "MCP": {
+          "correct": 274,
+          "turns": 368,
+          "passed": 90,
+          "suites": 184,
+          "errors": 94,
+          "medianMs": 756,
+          "maxMs": 1157,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "Chicago": {
+          "correct": 863,
+          "turns": 1288,
+          "passed": 0,
+          "suites": 184,
+          "errors": 184,
+          "medianMs": 840,
+          "maxMs": 70011,
+          "capped": 4,
+          "cappedAfterTool": 1
+        }
+      }
+    },
+    "q4": {
+      "model": "Qwen3.5-4B-4bit",
+      "rawSha256": "4849d0683b51837dc8338ae2aed187c7c09f1ef5bf4b5925b11cc408b5fb8fac",
+      "seconds": 22.143,
+      "turns": 21,
+      "peakMlxBytes": 3223165634,
+      "counts": {
+        "Chicago": {
+          "correct": 18,
+          "turns": 21,
+          "passed": 0,
+          "suites": 3,
+          "errors": 3,
+          "medianMs": 821,
+          "maxMs": 3264,
+          "capped": 0,
+          "cappedAfterTool": 0
+        }
+      }
+    },
+    "p4": {
+      "model": "Phi-4-mini-instruct-4bit",
+      "rawSha256": "1122bf8c3ab90d6c6c800bd1ee480189a6d0bde20493516d7409e910e9b5dc4d",
+      "seconds": 13.157,
+      "turns": 21,
+      "peakMlxBytes": 2806233474,
+      "counts": {
+        "Chicago": {
+          "correct": 15,
+          "turns": 21,
+          "passed": 0,
+          "suites": 3,
+          "errors": 0,
+          "medianMs": 558,
+          "maxMs": 1264,
+          "capped": 0,
+          "cappedAfterTool": 0
+        }
+      }
+    },
+    "q5": {
+      "model": "Qwen3.5-4B-4bit",
+      "rawSha256": "2b9d51455e3ed83a127404a81ab38c05d9f68d98ec8c5c388602eeb8a1a76f20",
+      "seconds": 16.58,
+      "turns": 21,
+      "peakMlxBytes": 3406514892,
+      "counts": {
+        "Chicago": {
+          "correct": 21,
+          "turns": 21,
+          "passed": 3,
+          "suites": 3,
+          "errors": 0,
+          "medianMs": 785,
+          "maxMs": 1111,
+          "capped": 0,
+          "cappedAfterTool": 0
+        }
+      }
+    },
+    "p5": {
+      "model": "Phi-4-mini-instruct-4bit",
+      "rawSha256": "d78c913cdf2402617724ae4ddaa9482176d8e0d5c7d0af82b8065ee64a89a7f7",
+      "seconds": 14.662,
+      "turns": 21,
+      "peakMlxBytes": 2904455442,
+      "counts": {
+        "Chicago": {
+          "correct": 18,
+          "turns": 21,
+          "passed": 0,
+          "suites": 3,
+          "errors": 3,
+          "medianMs": 620,
+          "maxMs": 955,
+          "capped": 0,
+          "cappedAfterTool": 0
+        }
+      }
+    },
+    "q6": {
+      "model": "Qwen3.5-4B-4bit",
+      "rawSha256": "10a4cdd87874dd2a79dcbee7c919d4023c4153cdff87ed2203928884785735a0",
+      "seconds": 7370.295,
+      "turns": 1529,
+      "peakMlxBytes": 3406514938,
+      "counts": {
+        "smoke": {
+          "correct": 11,
+          "turns": 11,
+          "passed": 11,
+          "suites": 11,
+          "errors": 0,
+          "medianMs": 2738,
+          "maxMs": 3464,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "continuity": {
+          "correct": 220,
+          "turns": 220,
+          "passed": 22,
+          "suites": 22,
+          "errors": 0,
+          "medianMs": 2549.5,
+          "maxMs": 48806,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "quality": {
+          "correct": 1073,
+          "turns": 1100,
+          "passed": 4,
+          "suites": 22,
+          "errors": 26,
+          "medianMs": 3614.5,
+          "maxMs": 71441,
+          "capped": 26,
+          "cappedAfterTool": 0
+        },
+        "MCP": {
+          "correct": 44,
+          "turns": 44,
+          "passed": 22,
+          "suites": 22,
+          "errors": 0,
+          "medianMs": 7933.5,
+          "maxMs": 44264,
+          "capped": 0,
+          "cappedAfterTool": 0
+        },
+        "Chicago": {
+          "correct": 154,
+          "turns": 154,
+          "passed": 22,
+          "suites": 22,
+          "errors": 0,
+          "medianMs": 515.5,
+          "maxMs": 961,
+          "capped": 0,
+          "cappedAfterTool": 0
+        }
+      }
+    }
+  }
+}
