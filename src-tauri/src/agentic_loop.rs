@@ -814,7 +814,7 @@ pub async fn run_agentic_loop(
             chat_history_messages: if mlx_sql {
                 crate::local_answers::query_messages(&config.original_message)
             } else {
-                answer_context.clone().unwrap_or_else(|| full_history.clone())
+                answer_context.clone().unwrap_or_else(|| model_history(&full_history))
             },
             reasoning_effort: config.reasoning_effort.clone(),
             native_tool_specs: openai_tools.clone(),
@@ -1738,6 +1738,30 @@ async fn save_finished_chat(
     crate::chat_persistence::untrack_inflight(&config.chat_id);
 }
 
+/// A drop during private reasoning leaves no assistant text. Consecutive questions
+/// made Qwen try to satisfy both requests on recovery. Mark the boundary only in
+/// inference input so the persisted transcript contains no synthetic answers.
+fn model_history(history: &[ChatMessage]) -> Vec<ChatMessage> {
+    let mut input = Vec::with_capacity(history.len());
+    let mut unanswered = false;
+    for msg in history {
+        // XML tool results also travel under the user role.
+        let question = msg.role == "user" && !msg.content.trim_start().starts_with("<tool_response");
+        if unanswered && question {
+            input.push(ChatMessage {
+                role: "assistant".into(),
+                content: "[Response interrupted. Awaiting the next request.]".into(),
+                system_prompt: None,
+                tool_calls: None,
+                tool_call_id: None,
+            });
+        }
+        input.push(msg.clone());
+        unanswered = question;
+    }
+    input
+}
+
 pub(crate) fn answer_after_reasoning(text: &str) -> &str {
     let leading = text.trim_start();
     if let Some((_, answer)) = leading.split_once("</think>") {
@@ -1752,6 +1776,29 @@ pub(crate) fn answer_after_reasoning(text: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interrupted_reasoning_leaves_only_the_new_request_pending() {
+        let user = |text: &str| ChatMessage {
+            role: "user".into(), content: text.into(), system_prompt: None,
+            tool_calls: None, tool_call_id: None,
+        };
+        let mut saved = crate::turn_failure::history_after_failed_turn(
+            &[user("Write a long story")], "<think>draft",
+        );
+        saved.push(user("Reply with one word"));
+        let input = model_history(&saved);
+        assert_eq!(saved.len(), 2);
+        assert_eq!(input.len(), 3);
+        assert_eq!(input[0].content, saved[0].content);
+        assert_eq!(input[1].role, "assistant");
+        assert!(input[1].content.contains("interrupted"));
+        assert_eq!(input[2].content, saved[1].content);
+        assert_eq!(model_history(&input).len(), 3);
+
+        let result = user("<tool_response error=\"true\">Interrupted</tool_response>");
+        assert_eq!(model_history(&[result, user("Continue")]).len(), 2);
+    }
 
     #[test]
     fn implicit_and_explicit_reasoning_never_become_answers() {

@@ -56,7 +56,7 @@ Register-ScheduledTask -TaskName "gpu-failsafe" -Action $action -Trigger $trigge
 if (-not $SkipGpuDriver -and -not (Get-Command nvidia-smi -ErrorAction SilentlyContinue) -and -not (Test-Path C:\Windows\System32\nvidia-smi.exe)) {
     Step "installing NVIDIA driver"
     $name = "596.86__grid_win10_win11_server2022_server2025_dch_64bit_international_aws_swl.exe"
-    Get-File "https://ec2-windows-nvidia-drivers.s3.amazonaws.com/latest/$name" "$work\driver.exe"
+    Get-File "https://ec2-windows-nvidia-drivers.s3.amazonaws.com/grid-20.2/$name" "$work\driver.exe"
     $p = Start-Process "$work\driver.exe" -ArgumentList "-s","-noreboot","-noeula","-clean" -Wait -PassThru
     if ($p.ExitCode -ne 0) { throw "driver installer exit code $($p.ExitCode)" }
 }
