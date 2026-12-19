@@ -932,7 +932,7 @@ Register "xet-hosts-blocked" "rc18 Pat: cdn-lfs DNS failure advice; the real lar
     return @{ Failures = $f }
 }
 
-Register "network-drop-mid-turn" "rc15 David: network drop while answering, then every prompt crashed" @("gpu", "net") "the network drops while an answer is being written: that turn ends as a clean network-drop failure (not a crash), the app is still running, the next prompt in the same chat answers, and the chat store reads back whole with the words so far" {
+Register "network-drop-mid-turn" "rc15 David: network drop while answering, then every prompt crashed" @("gpu", "net") "local generation continues through a network drop, the same chat answers again and both replies persist" {
     param($ctx)
     $f = @(Start-Fresh $ctx); if ($f.Count) { return @{ Failures = $f } }
     $flag = Join-Path $ctx.Dir "offline.flag"
@@ -941,16 +941,23 @@ Register "network-drop-mid-turn" "rc15 David: network drop while answering, then
     try {
         if (-not (Wait-Until -TimeoutSec 1200 -Condition { (Get-RunPhase $app) -eq "chatting" -or $app.Process.HasExited })) { return @{ Failures = @("the app never started answering the first prompt") } }
         if ($app.Process.HasExited) { return @{ Failures = @("the app exited before the drop, code $($app.Process.ExitCode)") } }
-        Start-Sleep -Seconds 10   # let some words stream first
+        $streaming = Wait-Until -TimeoutSec 180 -Condition {
+            $app.Process.HasExited -or (Select-String -LiteralPath $app.Out -SimpleMatch 'First token received!' -Quiet)
+        }
+        if (-not $streaming -or $app.Process.HasExited -or (Read-ReplyRecords $app.ReplyFile).Count -gt 0) {
+            return @{ Failures = @("could not interrupt an active first answer") }
+        }
         Start-NetworkDrop -FlagFile $flag
-        $null = Wait-Until -TimeoutSec 120 -Condition { (Read-ReplyRecords $app.ReplyFile).Count -ge 1 -or $app.Process.HasExited }
-        Start-Sleep -Seconds 20
+        Start-Sleep -Seconds 30
     }
     finally { Stop-NetworkDrop -FlagFile $flag }
     $exited = Wait-AppExit $app 1500
     if (-not $exited) { $f += "the app did not finish the run after the network came back (hung)" }
     $recs = Read-ReplyRecords $app.ReplyFile
-    $f += Assert-TurnStoppedByNetworkDrop $recs 0
+    $f += Assert-TurnOk $recs 0
+    if ($recs.Count -ne 2 -or -not $recs[0].chat_id -or $recs[0].chat_id -ne $recs[1].chat_id) {
+        $f += "expected exactly two completed replies in the same chat"
+    }
     $f += Assert-TurnOk $recs 1
     if ($exited -and $app.Process.ExitCode -notin 0, 1) { $f += "the app exited with $($app.Process.ExitCode): a crash, not a clean failed turn" }
     $crashes = Get-AppCrashEvents $app

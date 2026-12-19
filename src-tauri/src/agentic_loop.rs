@@ -710,11 +710,6 @@ pub async fn run_agentic_loop(
     // Track if previous iteration had errors - allows tool retry even if state machine would block
     let mut previous_iteration_had_errors = false;
 
-    // A confirmed network drop ends this turn cleanly (see turn_failure.rs); stopped when the turn ends.
-    let drop_watch = crate::turn_failure::DropWatch::start(
-        || crate::actors::foundry::gpu_registration::online(),
-        crate::turn_failure::CHECK_EVERY,
-    );
     let mut turn_failure: Option<(crate::turn_failure::TurnFailureKind, String)> = None;
     let mut failed_partial_reply = String::new();
 
@@ -785,26 +780,6 @@ pub async fn run_agentic_loop(
         let (token_tx, token_rx) = tokio::sync::mpsc::unbounded_channel();
         let (iter_cancel_tx, iter_cancel_rx) = tokio::sync::watch::channel(false);
 
-        // Forward external cancellation to iteration cancellation
-        let mut external_cancel = cancel_rx.clone();
-        let iter_cancel_fwd = iter_cancel_tx.clone();
-        tokio::spawn(async move {
-            while external_cancel.changed().await.is_ok() {
-                if *external_cancel.borrow() {
-                    let _ = iter_cancel_fwd.send(true);
-                    break;
-                }
-            }
-        });
-
-        // A confirmed network drop stops the stream the same way a user cancel does.
-        let iter_cancel_drop = iter_cancel_tx.clone();
-        let drop_signal = drop_watch.signal.clone();
-        tokio::spawn(async move {
-            crate::turn_failure::wait_until_true(drop_signal).await;
-            let _ = iter_cancel_drop.send(true);
-        });
-
         // Clone iter_cancel_rx before moving into the request
         let iter_cancel_for_stream = iter_cancel_rx.clone();
         
@@ -854,22 +829,20 @@ pub async fn run_agentic_loop(
         #[allow(unused_assignments)]
         let mut early_stopped_for_tool = false;
         let mut iter_cancel_check = iter_cancel_rx.clone();
+        let stopped = crate::turn_failure::wait_until_true(cancel_rx.clone());
+        tokio::pin!(stopped);
 
         // Token streaming loop
         loop {
             tokio::select! {
+                _ = &mut stopped => {
+                    let _ = iter_cancel_tx.send(true);
+                    turn_outcome = crate::turn_record::TurnOutcome::Cancelled;
+                    turn_detail = "cancelled by the user".to_string();
+                    break;
+                }
                 _ = iter_cancel_check.changed() => {
                     if *iter_cancel_check.borrow() {
-                        if *cancel_rx.borrow() {
-                            println!("[AgenticLoop] User cancellation received!");
-                            turn_outcome = crate::turn_record::TurnOutcome::Cancelled;
-                            turn_detail = "cancelled by the user".to_string();
-                        } else if drop_watch.has_dropped() {
-                            println!("[AgenticLoop] Network drop confirmed, stopping the stream.");
-                        } else {
-                            println!("[AgenticLoop] Internal early-stop cancellation triggered.");
-                            // Note: early_stopped_for_tool not set here since we break immediately
-                        }
                         break;
                     }
                 }
@@ -962,21 +935,16 @@ pub async fn run_agentic_loop(
             stream_elapsed.as_secs_f64()
         );
 
-        // The engine reports its errors out of band; a stream that ended because of one, or because
-        // the network went away, is a failed turn, not a short answer.
-        if turn_outcome != crate::turn_record::TurnOutcome::Cancelled {
-            if drop_watch.has_dropped() {
-                turn_failure = Some((
-                    crate::turn_failure::TurnFailureKind::NetworkDropped,
-                    "the network connection was lost while the answer was being written".to_string(),
-                ));
-            } else if let Some(engine_error) = crate::turn_failure::take_engine_error() {
-                turn_failure = Some((crate::turn_failure::TurnFailureKind::EngineError, engine_error));
-            }
-            if turn_failure.is_some() {
-                failed_partial_reply = model_response_text.clone();
-                break;
-            }
+        // A stopped partial call must never become an executable tool request.
+        if turn_outcome == crate::turn_record::TurnOutcome::Cancelled {
+            final_response = crate::turn_failure::salvage_partial_reply(answer_after_reasoning(&model_response_text));
+            break;
+        }
+        // An offline local model can still answer. Only a real engine error fails this stream.
+        if let Some(engine_error) = crate::turn_failure::take_engine_error() {
+            turn_failure = Some((crate::turn_failure::TurnFailureKind::EngineError, engine_error));
+            failed_partial_reply = model_response_text.clone();
+            break;
         }
 
         // A model that copies the tool-result wrapper into its answer must not have that saved
@@ -1132,11 +1100,12 @@ pub async fn run_agentic_loop(
         // Execute each tool call
         let mut tool_results: Vec<(ParsedToolCall, String, bool)> = Vec::new();
         let mut executed_any = false;
+        let mut interrupted = false;
 
         for (idx, resolved_tool_call) in resolved_tool_calls.iter().enumerate() {
             // The network went away while an earlier call in this round ran: the rest are not started,
             // but each still gets a result so the saved transcript pairs every call with an answer.
-            if drop_watch.has_dropped() {
+            if interrupted {
                 tool_trace.push(crate::turn_record::ToolTraceEntry::new(
                     &resolved_tool_call.server,
                     &resolved_tool_call.tool,
@@ -1334,14 +1303,15 @@ pub async fn run_agentic_loop(
                     .map(|c| crate::turn_failure::tool_needs_network(&c.transport))
                     .unwrap_or(false);
                 let dispatched = async { dispatch_tool_call_to_executor(&handles.mcp_host_tx, resolved_tool_call).await };
-                let mcp_outcome = if needs_network {
-                    tokio::select! {
-                        r = dispatched => Some(r),
-                        _ = crate::turn_failure::wait_until_true(drop_watch.signal.clone()) => None,
-                    }
-                } else {
-                    Some(dispatched.await)
-                };
+                let mcp_outcome = crate::turn_failure::run_with_connectivity(
+                    needs_network,
+                    dispatched,
+                    crate::turn_failure::wait_for_drop(
+                        crate::actors::foundry::gpu_registration::online,
+                        crate::turn_failure::CHECK_EVERY,
+                    ),
+                ).await;
+                interrupted = mcp_outcome.is_none();
                 match mcp_outcome.unwrap_or_else(|| Err(crate::turn_failure::INTERRUPTED_TOOL_RESULT.to_string()))
                 {
                     Ok(result) => {
@@ -1512,7 +1482,7 @@ pub async fn run_agentic_loop(
 
         checkpoint_chat(&handles, &config, &full_history).await;
 
-        if drop_watch.has_dropped() {
+        if interrupted {
             turn_failure = Some((
                 crate::turn_failure::TurnFailureKind::NetworkDropped,
                 "the network connection was lost while a tool was running".to_string(),

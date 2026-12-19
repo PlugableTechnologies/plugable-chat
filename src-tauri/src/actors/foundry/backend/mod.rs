@@ -88,6 +88,16 @@ impl BackendError {
             | BackendError::Cancelled(m) => m,
         }
     }
+    /// A cancellation returned as an SDK error is distinct from the user's Stop
+    /// command, which ends the stream with the cancelled flag and no error.
+    pub fn turn_error(&self) -> &str {
+        if self.is_cancelled() {
+            "Foundry stopped generation before completing the answer. Try requesting a shorter response."
+        } else {
+            self.message().trim_end_matches('\0')
+        }
+    }
+
     pub fn is_server(&self) -> bool {
         matches!(self, BackendError::Server(_))
     }
@@ -193,6 +203,8 @@ mod error_class_tests {
             assert!(!e.is_server(), "{m}");
         }
         assert!(E::classify_generation(CANCEL).is_cancelled());
+        assert!(E::classify_generation(CANCEL).turn_error().contains("shorter response"));
+        assert_eq!(E::classify_generation("connection refused\0").turn_error(), "connection refused");
         assert!(E::classify_load(CANCEL).is_cancelled());
     }
 

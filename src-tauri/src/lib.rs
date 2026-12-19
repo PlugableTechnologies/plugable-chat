@@ -1974,9 +1974,36 @@ pub fn run() {
             let gpu_guard = Arc::new(GpuResourceGuard::new());
             let gpu_guard_for_foundry = gpu_guard.clone();
 
+            let vector_error_app = app.handle().clone();
+            // Spawn Vector Actor
+            tauri::async_runtime::spawn(async move {
+                // Get writable data directory with fallback chain
+                let writable = paths::ensure_writable_dir(
+                    paths::get_data_dir().join("lancedb"),
+                    "chat-vectors",
+                )
+                .await;
+
+                if writable.is_fallback {
+                    if let Some(reason) = &writable.fallback_reason {
+                        println!("[VectorActor] {}", reason);
+                    }
+                }
+
+                let report: actors::vector_actor::StorageErrorReporter = Arc::new(move |message: String| {
+                    test_state::record(test_state::Phase::Error, "reported", &message);
+                    let _ = vector_error_app.emit("chat-storage-error", serde_json::json!({ "message": message }));
+                });
+                let actor = ChatVectorStoreActor::new(vector_rx, &writable.path.to_string_lossy(), report).await;
+                actor.run().await;
+            });
+
             // `--dump-chats`: read the chat store back out and exit (the soak test's integrity check).
             if let Some(path) = cli_args_for_setup.dump_chats.clone() {
-                chat_dump::spawn(app.handle().clone(), vector_tx.clone(), std::path::PathBuf::from(path));
+                // Finish before any model actors start. Exiting while ONNX registers
+                // operators caused an intermittent native crash after a successful dump.
+                chat_dump::run(app.handle().clone(), vector_tx, std::path::PathBuf::from(path));
+                return Ok(());
             }
 
             // Store handles in state
@@ -2228,30 +2255,6 @@ pub fn run() {
             });
 
             let app_handle = app.handle();
-            let vector_error_app = app_handle.clone();
-            // Spawn Vector Actor
-            tauri::async_runtime::spawn(async move {
-                // Get writable data directory with fallback chain
-                let writable = paths::ensure_writable_dir(
-                    paths::get_data_dir().join("lancedb"),
-                    "chat-vectors",
-                )
-                .await;
-
-                if writable.is_fallback {
-                    if let Some(reason) = &writable.fallback_reason {
-                        println!("[VectorActor] {}", reason);
-                    }
-                }
-
-                let report: actors::vector_actor::StorageErrorReporter = Arc::new(move |message: String| {
-                    test_state::record(test_state::Phase::Error, "reported", &message);
-                    let _ = vector_error_app.emit("chat-storage-error", serde_json::json!({ "message": message }));
-                });
-                let actor = ChatVectorStoreActor::new(vector_rx, &writable.path.to_string_lossy(), report).await;
-                actor.run().await;
-            });
-
             // Spawn Foundry Actor (manages embedding model initialization)
             // NOTE: GPU EMBEDDING DISABLED - Only CPU embedding is active.
             // The GPU model Arc is still passed for API compatibility but won't be populated.

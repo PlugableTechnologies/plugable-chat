@@ -36,8 +36,8 @@ async fn read_all(vector_tx: &tokio::sync::mpsc::Sender<VectorMsg>) -> Result<Ve
 }
 
 /// Writes the dump to `path` and ends the process: 0 when written, 1 when the store could not be read.
-pub fn spawn(app: tauri::AppHandle, vector_tx: tokio::sync::mpsc::Sender<VectorMsg>, path: PathBuf) {
-    tauri::async_runtime::spawn(async move {
+pub fn run(app: tauri::AppHandle, vector_tx: tokio::sync::mpsc::Sender<VectorMsg>, path: PathBuf) {
+    tauri::async_runtime::block_on(async move {
         let code = match read_all(&vector_tx).await {
             Ok(chats) => match std::fs::write(&path, serde_json::to_string_pretty(&chats).unwrap_or_else(|_| "[]".into())) {
                 Ok(()) => {

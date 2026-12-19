@@ -1522,8 +1522,8 @@ impl ModelGatewayActor {
                                 let msg = be.message().to_string();
                                 println!("[FoundryActor] SDK chat error: {}", msg);
                                 // The loop reads this when the stream closes: the turn failed, it did not just end.
-                                if !be.is_cancelled() {
-                                    crate::turn_failure::note_engine_error(&msg);
+                                if !outcome.cancelled {
+                                    crate::turn_failure::note_engine_error(be.turn_error());
                                 }
                                 // Notices go out-of-band (`chat-notice`): anything sent through
                                 // `respond_to` is saved as an assistant message and replayed to

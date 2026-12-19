@@ -1,10 +1,7 @@
 //! How a turn ends when the network drops, or the engine reports an error, in the middle of it.
 //!
-//! rc15 field report: unplugging the network mid-session took the app down in the GPU provider, and the
-//! messages and tool results of that turn were not on disk afterwards. The rules here: stop the work
-//! that is in flight as soon as the connection is confirmed gone, keep everything the turn produced
-//! (the words written so far and every tool call with its result, an interrupted one included), tell
-//! the user in plain words, and never start the turn again on its own.
+//! A network outage interrupts remote work only. Local inference, files and stdio tools
+//! do not depend on a successful Internet probe. Never replay a tool with unknown outcome.
 
 use std::future::Future;
 use std::sync::Mutex;
@@ -81,49 +78,25 @@ where
     }
 }
 
-/// What a turn watches: a flag that turns true when the network is confirmed gone, and a channel
-/// that in-flight work (a stream, a tool call) can wait on. Dropping it stops the watcher.
-pub struct DropWatch {
-    pub dropped: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    pub signal: tokio::sync::watch::Receiver<bool>,
-    task: tokio::task::JoinHandle<()>,
-}
-
-impl DropWatch {
-    pub fn start<P, Fut>(probe: P, every: Duration) -> Self
-    where
-        P: FnMut() -> Fut + Send + 'static,
-        Fut: Future<Output = bool> + Send + 'static,
-    {
-        let dropped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (tx, signal) = tokio::sync::watch::channel(false);
-        let flag = dropped.clone();
-        let task = tokio::spawn(async move {
-            wait_for_drop(probe, every).await;
-            flag.store(true, std::sync::atomic::Ordering::SeqCst);
-            let _ = tx.send(true);
-        });
-        Self { dropped, signal, task }
+/// Keep the probe scoped to the operation. Local work must not even poll it.
+pub async fn run_with_connectivity<T>(
+    remote: bool,
+    work: impl Future<Output = T>,
+    disconnected: impl Future<Output = ()>,
+) -> Option<T> {
+    if !remote {
+        return Some(work.await);
     }
-
-    pub fn has_dropped(&self) -> bool {
-        self.dropped.load(std::sync::atomic::Ordering::SeqCst)
+    tokio::select! {
+        biased;
+        result = work => Some(result),
+        _ = disconnected => None,
     }
 }
 
-impl Drop for DropWatch {
-    fn drop(&mut self) {
-        self.task.abort();
-    }
-}
-
-/// Resolves when the channel holds `true` (at once if it already does). Never resolves if the
-/// sender goes away without sending it.
+/// Closing the control channel is not a request to cancel.
 pub async fn wait_until_true(mut rx: tokio::sync::watch::Receiver<bool>) {
-    loop {
-        if *rx.borrow_and_update() {
-            return;
-        }
+    while !*rx.borrow_and_update() {
         if rx.changed().await.is_err() {
             std::future::pending::<()>().await;
         }
@@ -158,7 +131,7 @@ impl TurnFailureKind {
     pub fn event_payload(self, detail: &str) -> serde_json::Value {
         let (error, offer_repair) = match self {
             Self::NetworkDropped => (
-                "The network connection was lost, so this answer was stopped. Everything written so far is saved. Press Retry when the connection is back.".to_string(),
+                "The connection dropped during a tool call. Your chat is saved. Check whether the action completed before trying again.".to_string(),
                 false,
             ),
             Self::EmptyAnswer { used_tools } => (
@@ -178,7 +151,7 @@ impl TurnFailureKind {
                 false,
             ),
         };
-        json!({ "error": error.trim(), "kind": self.as_str(), "retryable": !matches!(self, Self::EmptyAnswer { used_tools: true }), "offerRepair": offer_repair })
+        json!({ "error": error.trim(), "kind": self.as_str(), "retryable": !matches!(self, Self::NetworkDropped | Self::EmptyAnswer { used_tools: true }), "offerRepair": offer_repair })
     }
 }
 
@@ -349,30 +322,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_started_watch_flags_the_drop_and_wakes_what_waits_on_it() {
-        let calls = Arc::new(AtomicU32::new(0));
-        let c = calls.clone();
-        let watch = DropWatch::start(
-            move || {
-                let n = c.fetch_add(1, Ordering::SeqCst);
-                async move { n < 2 }
-            },
-            Duration::from_millis(1),
-        );
-        assert!(!watch.has_dropped() || calls.load(Ordering::SeqCst) > 2);
-        tokio::time::timeout(Duration::from_secs(5), wait_until_true(watch.signal.clone()))
-            .await
-            .expect("a waiting tool call must be woken by the drop");
-        assert!(watch.has_dropped());
+    async fn local_work_ignores_a_drop_and_remote_work_stops_once() {
+        let local = run_with_connectivity(false, async {
+            tokio::task::yield_now().await;
+            "done"
+        }, async { panic!("unexpected network probe") }).await;
+        assert_eq!(local, Some("done"));
+        let mut attempts = 0;
+        let remote = run_with_connectivity(true, async {
+            attempts += 1;
+            std::future::pending::<()>().await
+        }, async {}).await;
+        assert_eq!(remote, None);
+        assert_eq!(attempts, 1);
+        assert_eq!(run_with_connectivity(true, async { 42 }, async {}).await, Some(42));
     }
 
     #[tokio::test]
-    async fn waiting_on_a_watch_that_is_stopped_never_fires() {
-        let watch = DropWatch::start(|| async { true }, Duration::from_millis(1));
-        let rx = watch.signal.clone();
-        drop(watch);
-        let r = tokio::time::timeout(Duration::from_millis(60), wait_until_true(rx)).await;
-        assert!(r.is_err());
+    async fn closing_a_stop_channel_does_not_cancel_but_a_stop_before_polling_does() {
+        let (tx, rx) = tokio::sync::watch::channel(false);
+        drop(tx);
+        assert!(tokio::time::timeout(Duration::from_millis(30), wait_until_true(rx)).await.is_err());
+        let (_tx, rx) = tokio::sync::watch::channel(true);
+        tokio::time::timeout(Duration::from_secs(1), wait_until_true(rx)).await.unwrap();
     }
 
     #[test]
@@ -428,9 +400,9 @@ mod tests {
     fn the_failure_event_says_what_happened_and_which_buttons_fit() {
         let drop = TurnFailureKind::NetworkDropped.event_payload("");
         assert_eq!(drop["kind"], "network_dropped");
-        assert_eq!(drop["retryable"], true);
+        assert_eq!(drop["retryable"], false);
         assert_eq!(drop["offerRepair"], false);
-        assert!(drop["error"].as_str().unwrap().contains("Retry"));
+        assert!(drop["error"].as_str().unwrap().contains("Check whether"));
         let engine = TurnFailureKind::EngineError.event_payload("It closed unexpectedly.");
         assert_eq!(engine["offerRepair"], true);
         assert!(engine["error"].as_str().unwrap().contains("It closed unexpectedly."));

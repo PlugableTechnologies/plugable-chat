@@ -106,6 +106,20 @@ fn get_or_create_manager(
     Ok(*MANAGER.get().expect("manager just set"))
 }
 
+// Foundry shares one native manager across backend instances. A dropped receiver
+// does not stop decoding, so retain exclusive ownership through the last chunk.
+static GENERATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn finish_abandoned_stream<S>(mut stream: S, lease: tokio::sync::MutexGuard<'static, ()>)
+where
+    S: futures::Stream + Unpin + Send + 'static,
+{
+    tokio::spawn(async move {
+        while stream.next().await.is_some() {}
+        drop(lease);
+    });
+}
+
 pub struct SdkBackend {
     manager: &'static FoundryLocalManager,
     // Interior mutability so the whole trait is `&self` — lets the actor call these from
@@ -954,7 +968,26 @@ impl SdkBackend {
         budget: super::Budget,
     ) -> ChatStreamOutcome {
         let mut outcome = ChatStreamOutcome::default();
-        let mut cancel = cancel;
+        let stopped = crate::turn_failure::wait_until_true(cancel);
+        tokio::pin!(stopped);
+        let lease = tokio::select! {
+            biased;
+            _ = &mut stopped => {
+                outcome.cancelled = true;
+                return outcome;
+            }
+            guard = tokio::time::timeout(std::time::Duration::from_secs(30), GENERATION.lock()) => {
+                match guard {
+                    Ok(lease) => lease,
+                    Err(_) => {
+                        outcome.error = Some(BackendError::Client(
+                            "The previous answer is still stopping. Wait a moment and try again. If this persists, restart Plugable Chat.".into(),
+                        ));
+                        return outcome;
+                    }
+                }
+            }
+        };
 
         // Resolve + ensure loaded.
         let model = match self.model(&req.model).await {
@@ -1055,13 +1088,13 @@ impl SdkBackend {
         let mut tool_calls = super::super::StreamingToolCalls::default();
 
         loop {
-            if *cancel.borrow() {
-                outcome.cancelled = true;
-                break;
-            }
             tokio::select! {
                 biased;
-                _ = cancel.changed() => { continue; }
+                _ = &mut stopped => {
+                    outcome.cancelled = true;
+                    finish_abandoned_stream(stream, lease);
+                    return outcome;
+                }
                 item = stream.next() => {
                     match item {
                         None => break,
@@ -1093,7 +1126,8 @@ impl SdkBackend {
                         }
                         Some(Err(e)) => {
                             outcome.error = Some(BackendError::classify_generation(e.to_string()));
-                            break;
+                            finish_abandoned_stream(stream, lease);
+                            return outcome;
                         }
                     }
                 }
@@ -1118,6 +1152,18 @@ impl SdkBackend {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn stopped_generation_keeps_its_slot_until_the_stream_ends() {
+        static SLOT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let (mut tx, rx) = futures::channel::mpsc::unbounded::<String>();
+        super::finish_abandoned_stream(rx, SLOT.lock().await);
+        tx.start_send("late output".into()).unwrap();
+        tokio::task::yield_now().await;
+        assert!(SLOT.try_lock().is_err());
+        drop(tx);
+        drop(tokio::time::timeout(std::time::Duration::from_secs(2), SLOT.lock()).await.unwrap());
+    }
+
     #[test]
     fn crash_guard_is_scoped_to_the_reproduced_mac_gpu_build() {
         let id = "qwen3.5-4b-generic-gpu:4";
