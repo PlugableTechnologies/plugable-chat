@@ -92,10 +92,17 @@ pub(super) async fn stream(
         .spawn()?;
     let mut input = child.stdin.take().ok_or("missing input")?;
     let mut lines = BufReader::new(child.stdout.take().ok_or("missing output")?).lines();
+    let mut stage = "starting worker";
     let receive = async {
         input.write_all(&serde_json::to_vec(&request)?).await?;
         drop(input);
         while let Some(line) = lines.next_line().await? {
+            // Only allow known stages into diagnostics, never raw child output.
+            if let Some(name) = line.strip_prefix("writer-stage:") {
+                if let Some(known) = STAGES.iter().find(|&&s| s == name) {
+                    stage = *known;
+                }
+            }
             if let Some(frame) = line.strip_prefix(FRAME) {
                 let token: Option<String> = serde_json::from_str(frame)?;
                 match token {
@@ -115,7 +122,15 @@ pub(super) async fn stream(
     if result.is_err() {
         let _ = child.kill().await;
     }
-    if !child.wait().await?.success() {
+    let status = match tokio::time::timeout(Duration::from_secs(10), child.wait()).await {
+        Ok(status) => status?,
+        Err(_) => {
+            child.kill().await?;
+            return Err("writer shutdown timed out".into());
+        }
+    };
+    if result.is_err() || !status.success() {
+        crate::app_log::log("writer", &format!("Stopped during {stage}, exit {status}"));
         return Err("writer failed".into());
     }
     result
@@ -125,9 +140,27 @@ pub fn requested() -> bool {
     std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new(SWITCH))
 }
 
+const STAGES: [&str; 6] = [
+    "engine setup",
+    "GPU registration",
+    "catalog lookup",
+    "cache verification",
+    "model load",
+    "generation",
+];
+
+fn report(stage: usize) {
+    println!("writer-stage:{}", STAGES[stage]);
+}
+
+fn needs_registration(variant: &str) -> bool {
+    variant.to_ascii_lowercase().contains("-gpu")
+}
+
 #[tokio::main]
 pub async fn run() -> Result<()> {
     let request: Request = serde_json::from_reader(io::stdin().lock())?;
+    report(0);
     let mut config = FoundryLocalConfig::new("plugable-writing")
         .model_cache_dir(request.cache.to_string_lossy().into_owned())
         .log_level(LogLevel::Fatal);
@@ -135,14 +168,50 @@ pub async fn run() -> Result<()> {
         config = config.library_path(dir.to_string_lossy().into_owned());
     }
     let manager = FoundryLocalManager::create(config)?;
+    // Registration belongs to the process, even with cached provider files.
+    // Match the main app's registration order before querying the GPU catalog.
+    if needs_registration(&request.variant) {
+        report(1);
+        let missing: Vec<_> = manager
+            .discover_eps()?
+            .into_iter()
+            .filter(|ep| !ep.is_registered)
+            .map(|ep| ep.name)
+            .collect();
+        if !missing.is_empty() {
+            super::super::ep_ladder::run_ladder(
+                &mut super::probe_engine(manager),
+                &missing,
+                &std::sync::atomic::AtomicBool::new(false),
+            )
+            .await;
+        }
+        if request.variant.contains("-cuda-")
+            && !manager
+                .discover_eps()?
+                .iter()
+                .any(|ep| ep.is_registered && ep.name == "CUDAExecutionProvider")
+        {
+            return Err("CUDA provider unavailable".into());
+        }
+    }
+    report(2);
     let model = manager
         .catalog()
         .get_model_variant(&request.variant)
         .await?;
-    if !model.path().await?.starts_with(&request.cache) {
+    report(3);
+    if !model
+        .path()
+        .await?
+        .canonicalize()?
+        .starts_with(request.cache.canonicalize()?)
+    {
         return Err("unexpected cache".into());
     }
+    report(4);
     model.load().await?;
+    report(5);
     let client = model
         .create_chat_client()
         .max_tokens(request.max_tokens)
@@ -168,6 +237,13 @@ pub async fn run() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn writer_registers_gpu_components_even_when_the_parent_already_loaded_the_model() {
+        assert!(needs_registration("qwen3.5-4b-cuda-gpu:4"));
+        assert!(needs_registration("qwen3.5-4b-generic-gpu:4"));
+        assert!(!needs_registration("qwen3.5-4b-generic-cpu:3"));
+    }
+
     #[test]
     fn only_private_template_changes_and_view_is_disposable() {
         let root = tempfile::tempdir().unwrap();

@@ -10,10 +10,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .library_path(std::env::var("FOUNDRY_LIB_DIR")?)
         .log_level(LogLevel::Warn);
     let m = FoundryLocalManager::create(cfg)?;
-    let model = m
-        .catalog()
-        .get_model_variant(&std::env::var("FOUNDRY_VARIANT")?)
-        .await?;
+    let variant = std::env::var("FOUNDRY_VARIANT")?;
+    if variant.contains("-gpu") {
+        let missing: Vec<_> = m
+            .discover_eps()?
+            .into_iter()
+            .filter(|ep| !ep.is_registered)
+            .map(|ep| ep.name)
+            .collect();
+        if !missing.is_empty() {
+            m.download_and_register_eps_builder()
+                .names(missing)
+                .run()
+                .await?;
+        }
+    }
+    let model = m.catalog().get_model_variant(&variant).await?;
     model.load().await?;
     let mut passed = true;
     let prompts = [
