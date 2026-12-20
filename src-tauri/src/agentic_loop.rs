@@ -68,6 +68,7 @@ pub enum AgenticLoopAction {
 /// Groups the configuration parameters that define loop behavior.
 #[derive(Clone)]
 pub struct AgenticLoopConfig {
+    pub has_attachments: bool,
     pub demo_aggregate: bool,
     /// Unique identifier for this chat session
     pub chat_id: String,
@@ -695,6 +696,9 @@ pub async fn run_agentic_loop(
     let mlx = config.model_name == crate::local_answers::MODEL;
     let mut answer_context = None;
     let mut final_response = String::new();
+    let writing = !mlx && !config.has_attachments && config.model_name.to_ascii_lowercase().contains("qwen3.5")
+        && matches!(state_machine.current_state(), crate::agentic_state::AgenticState::Conversational)
+        && long_writing_request(&config.original_message);
 
     // What a reply file (--reply-file) records about this turn
     let turn_started_at = std::time::Instant::now();
@@ -786,14 +790,15 @@ pub async fn run_agentic_loop(
         let chat_request = FoundryMsg::Chat {
             model: config.model_name.clone(),
             mlx_sql,
+            writing_section: writing,
             chat_history_messages: if mlx_sql {
                 crate::local_answers::query_messages(&config.original_message)
             } else {
                 answer_context.clone().unwrap_or_else(|| model_history(&full_history))
             },
             reasoning_effort: config.reasoning_effort.clone(),
-            native_tool_specs: openai_tools.clone(),
-            native_tool_calling_enabled,
+            native_tool_specs: if writing { None } else { openai_tools.clone() },
+            native_tool_calling_enabled: !writing && native_tool_calling_enabled,
             chat_format_default: chat_format,
             chat_format_overrides: config.chat_format_overrides.clone(),
             respond_to: token_tx,
@@ -943,7 +948,7 @@ pub async fn run_agentic_loop(
         // An offline local model can still answer. Only a real engine error fails this stream.
         if let Some(engine_error) = crate::turn_failure::take_engine_error() {
             turn_failure = Some((crate::turn_failure::TurnFailureKind::EngineError, engine_error));
-            failed_partial_reply = model_response_text.clone();
+            failed_partial_reply = answer_after_reasoning(&model_response_text).to_owned();
             break;
         }
 
@@ -966,7 +971,7 @@ pub async fn run_agentic_loop(
                 server:"builtin".into(),tool:"sql_select".into(),arguments:json!({"sql":sql}),
                 raw:model_response_text.clone(),id:None
             }]}
-        } else if tools_disabled_due_to_repeated_error {
+        } else if writing || tools_disabled_due_to_repeated_error {
             AgenticLoopAction::Final {
                 response: model_response_text.clone(),
             }
@@ -1719,9 +1724,19 @@ fn sample_answer(results: &[(ParsedToolCall, String, bool)]) -> Option<String> {
     }
 }
 
-/// A drop during private reasoning leaves no assistant text. Consecutive questions
-/// made Qwen try to satisfy both requests on recovery. Mark the boundary only in
-/// inference input so the persisted transcript contains no synthetic answers.
+fn long_writing_request(prompt: &str) -> bool {
+    use std::sync::LazyLock;
+    static PROSE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(
+        r"(?is)\b(write|compose|draft|tell|create)\b.*?\b(story|tale|essay|article|chapter|speech|novella|narrative)\b"
+    ).unwrap());
+    static LONG: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(
+        r"(?i)\b(?:[1-9]\d*,?\d{3}[ -]+words?|long(?:[ -]form)?|lengthy|extended)\b"
+    ).unwrap());
+    PROSE.is_match(prompt) && LONG.is_match(prompt)
+}
+
+/// A previous unanswered request can restart the same expensive generation on
+/// the next turn. Omit it only from inference, preserving the user's transcript.
 fn model_history(history: &[ChatMessage]) -> Vec<ChatMessage> {
     let mut input = Vec::with_capacity(history.len());
     let mut unanswered = false;
@@ -1729,13 +1744,7 @@ fn model_history(history: &[ChatMessage]) -> Vec<ChatMessage> {
         // XML tool results also travel under the user role.
         let question = msg.role == "user" && !msg.content.trim_start().starts_with("<tool_response");
         if unanswered && question {
-            input.push(ChatMessage {
-                role: "assistant".into(),
-                content: "[Response interrupted. Awaiting the next request.]".into(),
-                system_prompt: None,
-                tool_calls: None,
-                tool_call_id: None,
-            });
+            input.pop();
         }
         input.push(msg.clone());
         unanswered = question;
@@ -1775,6 +1784,15 @@ mod tests {
     }
 
     #[test]
+    fn long_writing_is_distinct_from_analysis_and_short_answers() {
+        assert!(long_writing_request("Write a story, at least 1,500 words, about a sailor."));
+        assert!(long_writing_request("Draft a 1200-word essay"));
+        assert!(long_writing_request("Tell me a long story"));
+        assert!(!long_writing_request("Count 1500 words in this story"));
+        assert!(!long_writing_request("Write a 300-word story"));
+    }
+
+    #[test]
     fn interrupted_reasoning_leaves_only_the_new_request_pending() {
         let user = |text: &str| ChatMessage {
             role: "user".into(), content: text.into(), system_prompt: None,
@@ -1786,12 +1804,18 @@ mod tests {
         saved.push(user("Reply with one word"));
         let input = model_history(&saved);
         assert_eq!(saved.len(), 2);
-        assert_eq!(input.len(), 3);
-        assert_eq!(input[0].content, saved[0].content);
-        assert_eq!(input[1].role, "assistant");
-        assert!(input[1].content.contains("interrupted"));
-        assert_eq!(input[2].content, saved[1].content);
-        assert_eq!(model_history(&input).len(), 3);
+        assert_eq!(input.len(), 1);
+        assert_eq!(input[0].content, saved[1].content);
+        assert_eq!(model_history(&input).len(), 1);
+        assert_eq!(saved[0].content, "Write a long story");
+
+        let mut prior_answer = user("Earlier answer");
+        prior_answer.role = "assistant".into();
+        let prior = [user("Earlier question"), prior_answer, saved[0].clone(), saved[1].clone()];
+        let recovered = model_history(&prior);
+        assert_eq!(recovered.len(), 3);
+        assert_eq!(recovered[1].content, "Earlier answer");
+        assert_eq!(recovered[2].content, "Reply with one word");
 
         let result = user("<tool_response error=\"true\">Interrupted</tool_response>");
         assert_eq!(model_history(&[result, user("Continue")]).len(), 2);

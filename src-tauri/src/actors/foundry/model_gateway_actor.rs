@@ -1216,6 +1216,7 @@ impl ModelGatewayActor {
                 }
                 FoundryMsg::Chat {
                     mlx_sql: _,
+                    writing_section,
                     model: requested_model,
                     chat_history_messages,
                     reasoning_effort,
@@ -1493,6 +1494,7 @@ impl ModelGatewayActor {
                                 supports_reasoning_effort,
                                 reasoning_effort: reasoning_effort.clone(),
                                 use_responses_api: false,
+                                writing_section,
                             };
                             // Leaves a trace that survives a native crash (see run_state.rs).
                             crate::run_state::mark_chatting(&model);

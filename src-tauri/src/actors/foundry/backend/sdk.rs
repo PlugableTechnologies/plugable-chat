@@ -120,7 +120,10 @@ where
     });
 }
 
+pub mod writer;
+
 pub struct SdkBackend {
+    library_dir: Option<std::path::PathBuf>,
     manager: &'static FoundryLocalManager,
     // Interior mutability so the whole trait is `&self` — lets the actor call these from
     // its many `&self` handlers without threading `&mut`.
@@ -139,6 +142,7 @@ impl SdkBackend {
         let manager = get_or_create_manager(cache_dir, library_dir)?;
         Ok(Self {
             manager,
+            library_dir: library_dir.map(Path::to_owned),
             base_url: Mutex::new(None),
             started: AtomicBool::new(false),
         })
@@ -968,7 +972,7 @@ impl SdkBackend {
         budget: super::Budget,
     ) -> ChatStreamOutcome {
         let mut outcome = ChatStreamOutcome::default();
-        let stopped = crate::turn_failure::wait_until_true(cancel);
+        let stopped = crate::turn_failure::wait_until_true(cancel.clone());
         tokio::pin!(stopped);
         let lease = tokio::select! {
             biased;
@@ -1001,7 +1005,7 @@ impl SdkBackend {
             outcome.error = Some(BackendError::Server(MAC_GPU_REMEDY.into()));
             return outcome;
         }
-        if !model.is_loaded().await.unwrap_or(false) {
+        if !req.writing_section && !model.is_loaded().await.unwrap_or(false) {
             if let Err(e) = model.load().await {
                 outcome.error = Some(BackendError::classify_load(e.to_string()));
                 return outcome;
@@ -1047,6 +1051,23 @@ impl SdkBackend {
         );
         crate::run_state::note_request(plan.input_tokens, max_tokens);
         client = client.max_tokens(max_tokens as u32);
+        if req.writing_section {
+            // Foundry managers are process singletons. Release the parent model
+            // before loading the private template so only one model owns the GPU.
+            let result: writer::Result<()> = async {
+                let path = model.path().await?;
+                if model.is_loaded().await? { model.unload().await?; }
+                writer::stream(&path, self.library_dir.clone(), model.info().id.clone(),
+                    messages_in, max_tokens as u32, sink, cancel.clone()).await
+            }.await;
+            outcome.cancelled = *cancel.borrow();
+            if result.is_err() && !outcome.cancelled {
+                outcome.error = Some(BackendError::Client(
+                    "Long writing stopped. Ask for a shorter section or continue from the saved text.".into(),
+                ));
+            }
+            return outcome;
+        }
 
         // Map messages and tools.
         let messages = map_messages(&messages_in);
@@ -1497,6 +1518,7 @@ mod tests {
             supports_reasoning_effort: false,
             reasoning_effort: "medium".into(),
             use_responses_api: false,
+            writing_section: false,
         };
 
         let outcome = backend.chat_stream(req, tx, cancel_rx).await;
@@ -1558,6 +1580,7 @@ mod tests {
                 supports_reasoning_effort: false,
                 reasoning_effort: "medium".into(),
                 use_responses_api: false,
+                writing_section: false,
             };
             let started = std::time::Instant::now();
             let outcome = backend.chat_stream(req, tx, cancel_rx).await;

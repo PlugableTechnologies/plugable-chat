@@ -35,6 +35,7 @@ fn req(model: &str, messages: Vec<ChatMessage>) -> ChatStreamRequest {
         supports_reasoning_effort: false,
         reasoning_effort: "medium".into(),
         use_responses_api: false,
+        writing_section: false,
     }
 }
 

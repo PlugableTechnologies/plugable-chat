@@ -1,5 +1,5 @@
 [workspace]
-members = ["src-tauri", "mcp-test-server"]
+members = ["src-tauri", "mcp-test-server", "scripts/ci/foundry-probe"]
 resolver = "2"
 exclude = ["compat/foundry-build-zip"]
 

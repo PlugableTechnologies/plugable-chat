@@ -6,6 +6,12 @@ fn main() {
     #[cfg(target_os = "windows")]
     setup_onnx_runtime_path();
 
+    use plugable_chat_lib::actors::foundry::backend::sdk::writer;
+    if writer::requested() {
+        if writer::run().is_err() { std::process::exit(1); }
+        return;
+    }
+
     // Install the global crash handler first, before anything else
     plugable_chat_lib::crash_handler::install_crash_handler();
 

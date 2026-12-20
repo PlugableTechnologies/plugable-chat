@@ -959,6 +959,12 @@ Register "network-drop-mid-turn" "rc15 David: network drop while answering, then
         $f += "expected exactly two completed replies in the same chat"
     }
     $f += Assert-TurnOk $recs 1
+    if ($recs.Count -eq 2) {
+        $words = [regex]::Matches([string]$recs[0].reply, '\S+').Count
+        if ($words -lt 1500) { $f += "the long answer stopped after $words words, expected at least 1500" }
+        if ($recs[0].reply -match '(?i)</?think>|Thinking Process:|<tool_call>') { $f += "the story contains internal output" }
+        if (([string]$recs[1].reply).Trim() -notmatch '^ready[.!]?$') { $f += "the next question did not get the requested one-word reply" }
+    }
     if ($exited -and $app.Process.ExitCode -notin 0, 1) { $f += "the app exited with $($app.Process.ExitCode): a crash, not a clean failed turn" }
     $crashes = Get-AppCrashEvents $app
     if ($crashes.Count -gt 0) { $f += "the app crashed during the drop ($($crashes.Count) Application Error event(s) naming plugable-chat)" }

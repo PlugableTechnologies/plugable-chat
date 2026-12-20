@@ -1436,6 +1436,7 @@ async fn chat(
 
     // Build agentic loop config (behavior parameters)
     let agentic_config = AgenticLoopConfig {
+        has_attachments,
         chat_id: chat_id.clone(),
         generation_id,
         title: title.clone(),

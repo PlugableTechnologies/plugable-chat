@@ -50,6 +50,7 @@ pub struct RawModel {
 /// capability/policy decision up front and hands the backend a fully-specified request.
 #[derive(Debug, Clone)]
 pub struct ChatStreamRequest {
+    pub writing_section: bool,
     pub model: String,
     pub family: ModelFamily,
     pub messages: Vec<ChatMessage>,
