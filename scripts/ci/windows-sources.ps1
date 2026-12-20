@@ -5,7 +5,7 @@ Add-Type -AssemblyName UIAutomationTypes
 $process = Get-Process -Id $AppProcessId
 if ($process.ProcessName -ne 'plugable-chat') { throw 'Expected an isolated Plugable Chat test process' }
 
-function Find-ChatElement([string]$Label, [System.Windows.Automation.ControlType]$Kind = [System.Windows.Automation.ControlType]::Button) {
+function Find-ChatElement([string]$Label, [System.Windows.Automation.ControlType]$Kind = [System.Windows.Automation.ControlType]::Button, [switch]$FocusBeforeInvoke) {
     $deadline = [DateTime]::UtcNow.AddSeconds(40)
     $condition = [System.Windows.Automation.AndCondition]::new(
         [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $Label),
@@ -17,15 +17,36 @@ function Find-ChatElement([string]$Label, [System.Windows.Automation.ControlType
         if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
             $root = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
             $button = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
-            if ($button) { return $button }
+            if ($button -and $button.Current.IsEnabled) {
+                if (-not $FocusBeforeInvoke) { return $button }
+                # WebView2 exposes nodes while the first page is still mounting. Wait for
+                # keyboard focus on the same visible control before issuing a single action.
+                if (-not $button.Current.IsOffscreen -and $button.Current.IsKeyboardFocusable) {
+                    try {
+                        if ($button.Current.HasKeyboardFocus) { return $button }
+                        $button.SetFocus()
+                    } catch [System.Windows.Automation.ElementNotAvailableException] {
+                        # The initial document was replaced. Resolve the current one.
+                    }
+                }
+            }
         }
         Start-Sleep -Milliseconds 250
     } while ([DateTime]::UtcNow -lt $deadline)
-    throw "Missing accessible $($Kind.ProgrammaticName) named $Label"
+    # Only report known labels, never dump connection fields or conversation text.
+    $visible = @()
+    if ($root) {
+        $buttons = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+        $visible = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttons) |
+            ForEach-Object { $_.Current.Name } | Where-Object { $_ -in @('Sources', 'Advanced', 'Server URL', 'Import JSON', 'Review connection', 'Open SQLite file') })
+    }
+    throw "Missing usable $($Kind.ProgrammaticName) named $Label. Available controls: $($visible -join ', ')"
 }
 
-$source = Find-ChatElement 'Sources'
+$source = Find-ChatElement 'Sources' -FocusBeforeInvoke
 $source.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+$null = Find-ChatElement 'Advanced'
 $null = Find-ChatElement 'Import JSON'
 $null = Find-ChatElement 'Open SQLite file'
 Write-Output 'Sources navigation passed'

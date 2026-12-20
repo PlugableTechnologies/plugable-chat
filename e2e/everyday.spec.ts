@@ -21,6 +21,16 @@ test('SETUP-01 draft during setup without a welcome conversation', async ({ page
     await expect(draft).toHaveValue('Keep my question');
     await expect(page.getByText('Welcome to Plugable Chat!')).toHaveCount(0);
 });
+test('MCP-02 open Sources from the keyboard during setup', async ({ page }) => {
+    await openApp(page, { startup: 'failed-while-downloading' });
+    const source = page.locator('.sidebar-sources-button');
+    await source.focus();
+    await expect(source).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(button(page, 'Advanced')).toBeVisible();
+    await expect(button(page, 'Import JSON')).toBeEnabled();
+    await expect(button(page, 'Open SQLite file')).toBeEnabled();
+});
 test('SETUP-02 developer controls are opt-in and survive reload', async ({ page }) => {
     await openApp(page);
     await page.locator('.sidebar-settings-button').click();
