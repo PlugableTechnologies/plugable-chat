@@ -1,4 +1,5 @@
 import Foundation
+import MLX
 import MLXLLM
 import MLXLMCommon
 
@@ -64,10 +65,17 @@ func send(_ values: [String: String]) throws {
 
 guard CommandLine.arguments.count == 2 else { exit(64) }
 let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+// The default cache scales with system RAM, which is shared with other GPU clients.
+// Limit unused buffers independently of the weights and the live attention cache.
+Memory.cacheLimit = 64 * 1024 * 1024
+let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .global())
+pressure.setEventHandler { Memory.clearCache() }
+pressure.resume()
 let container: ModelContainer
 do {
     container = try await LLMModelFactory.shared.loadContainer(
         from: directory, using: LocalLoader())
+    Memory.clearCache()
     try send(["ready": "mlx-qwen3.5-4b"])
 } catch {
     try send(["error":"Unable to open the local Qwen model. Check the MLX files."])
@@ -87,6 +95,7 @@ while let line = readLine() {
             messages.first?["role"] == "system" && !request.messages.contains(where: { $0.role == "tool" }) {
             messages[0]["content", default: ""] += " When the user supplies a mapping, apply it. Example: if the input is red and the rule is return stop for red and go for green, answer stop. Preserve entire fields in extraction tasks."
         }
+        try send(["phase": "prepare"])
         let input = try await container.prepare(input: UserInput(
             messages: messages,
             tools: request.tools?.map { $0.mapValues { $0.schemaValue } },
@@ -99,8 +108,12 @@ while let line = readLine() {
             maxTokens: request.sql ? 512 : 4096,
             temperature: direct ? 0 : 0.6,
             topP: direct ? 1 : 0.95,
-            topK: direct ? 0 : 20)
+            topK: direct ? 0 : 20,
+            // Smaller forwards reduce peak temporary allocations on a busy Metal device.
+            prefill: .init(stepSize: 256))
+        try send(["phase": "prefill"])
         let stream = try await container.generate(input: input, parameters: parameters)
+        try send(["phase": "decode"])
         var complete = false
         for await event in stream {
             switch event {

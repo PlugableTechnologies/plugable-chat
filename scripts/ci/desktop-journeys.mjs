@@ -1,6 +1,6 @@
 // Drive the packaged app through its own turn recorder, using a separate chat store for every run.
 import { spawn } from 'node:child_process';
-import { cpSync, mkdtempSync, readdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { constants, cpSync, mkdtempSync, readdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir, platform, arch, release } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -173,7 +173,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const cache = process.env.PLUGABLE_JOURNEY_EMBEDDING_CACHE;
     const seed = !!cache && (suite === 'Chicago' || model === 'mlx-qwen3.5-4b');
     if (seed) {
-        cpSync(cache,join(work,'profile','data','models','fastembed'), {recursive:true});
+        // Repeated launches need isolated profiles without copying hundreds of GB on APFS.
+        cpSync(cache, join(work,'profile','data','models','fastembed'), {
+            recursive: true, mode: constants.COPYFILE_FICLONE,
+        });
     }
     const {args, rest, startupSeconds} = launchArgs(work, suite, model);
     writeFileSync(prompts, JSON.stringify(rest));

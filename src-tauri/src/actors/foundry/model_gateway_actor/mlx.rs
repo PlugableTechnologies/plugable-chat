@@ -29,6 +29,55 @@ fn weights() -> Result<PathBuf, String> {
         .join("Library/Application Support/Plugable Chat/Models/Qwen3.5-4B-4bit"))
 }
 
+// Timings survive a cancelled future. Never log message text or worker-supplied strings.
+struct InferenceProgress {
+    started: std::time::Instant,
+    phase: &'static str,
+    last_ms: u128,
+    first_ms: Option<u128>,
+}
+
+impl InferenceProgress {
+    fn new() -> Self {
+        Self {
+            started: std::time::Instant::now(),
+            phase: "submit",
+            last_ms: 0,
+            first_ms: None,
+        }
+    }
+
+    fn phase(&mut self, name: &str) -> Result<(), String> {
+        self.phase = match name {
+            "prepare" => "prepare",
+            "prefill" => "prefill",
+            "decode" => "decode",
+            _ => return Err("Unexpected MLX progress event".into()),
+        };
+        self.last_ms = self.started.elapsed().as_millis();
+        Ok(())
+    }
+
+    fn token(&mut self) {
+        self.phase = "stream";
+        self.last_ms = self.started.elapsed().as_millis();
+        self.first_ms.get_or_insert(self.last_ms);
+    }
+
+    fn record(&self) {
+        crate::app_log::log(
+            "mlx",
+            &format!(
+                "phase={} elapsed_ms={} first_output_ms={:?} last_progress_ms={}",
+                self.phase,
+                self.started.elapsed().as_millis(),
+                self.first_ms,
+                self.last_ms
+            ),
+        );
+    }
+}
+
 pub(super) struct Worker {
     child: Child,
     lines: Lines<BufReader<ChildStdout>>,
@@ -56,6 +105,7 @@ impl Worker {
             .filter(|p| p.is_file())
             .ok_or("Missing bundled MLX worker")?;
         gateway.ensure_snapshot(&path).await?;
+        let started = std::time::Instant::now();
         let mut child = Command::new(executable)
             .arg(path)
             .stdin(Stdio::piped())
@@ -72,6 +122,10 @@ impl Worker {
         if ready["ready"] != crate::local_answers::MODEL {
             return Err("Unexpected MLX model".into());
         }
+        crate::app_log::log(
+            "mlx",
+            &format!("worker_ready_ms={}", started.elapsed().as_millis()),
+        );
         Ok(worker)
     }
 
@@ -81,6 +135,7 @@ impl Worker {
         sql: bool,
         tools: Option<Vec<crate::protocol::OpenAITool>>,
         output: &mpsc::UnboundedSender<String>,
+        progress: &mut InferenceProgress,
     ) -> Result<(), String> {
         let mut payload = serde_json::to_vec(&json!({"messages":messages,"sql":sql,"tools":tools}))
             .map_err(|_| "Invalid input")?;
@@ -97,6 +152,11 @@ impl Worker {
             if event["done"] == "true" {
                 return Ok(());
             }
+            if let Some(phase) = event["phase"].as_str() {
+                progress.phase(phase)?;
+                continue;
+            }
+            progress.token();
             let text = event["token"].as_str().ok_or("Invalid MLX event")?;
             output.send(text.to_string()).map_err(|_| "Chat closed")?;
         }
@@ -210,10 +270,24 @@ impl ModelGatewayActor {
                     }
                 }
                 // Cancelling drops the whole process. No stale tokens can cross into a later turn.
-                let result = tokio::select! {
-                    _=stream_cancel_rx.wait_for(|stop|*stop)=>{ *worker=None;return; }
-                    result=timeout(Duration::from_secs(165),worker.as_mut().unwrap().stream(&chat_history_messages,mlx_sql,if native_tool_calling_enabled && !mlx_sql { native_tool_specs } else { None },&respond_to))=>result.unwrap_or_else(|_|Err("MLX timed out. Try a shorter prompt.".into()))
+                let mut progress = InferenceProgress::new();
+                let tools = if native_tool_calling_enabled && !mlx_sql {
+                    native_tool_specs
+                } else {
+                    None
                 };
+                let result = tokio::select! {
+                    _ = stream_cancel_rx.wait_for(|stop| *stop) => {
+                        *worker = None;
+                        return;
+                    }
+                    result = timeout(Duration::from_secs(165), worker.as_mut().unwrap().stream(
+                        &chat_history_messages, mlx_sql, tools, &respond_to, &mut progress
+                    )) => result.unwrap_or_else(|_| Err(
+                        "The local model timed out. Close other memory-intensive apps or try a shorter prompt.".into()
+                    )),
+                };
+                progress.record();
                 if let Err(e) = result {
                     *worker = None;
                     crate::turn_failure::note_engine_error(&e);
@@ -287,5 +361,28 @@ impl ModelGatewayActor {
             }
             _ => unreachable!("shared state and embedding requests stay in the gateway"),
         }
+    }
+}
+
+#[cfg(test)]
+mod progress_tests {
+    use super::*;
+
+    #[test]
+    fn phases_never_count_as_output_or_accept_arbitrary_diagnostic_text() {
+        let mut p = InferenceProgress::new();
+        for phase in ["prepare", "prefill", "decode"] {
+            p.phase(phase).unwrap();
+            assert_eq!(p.phase, phase);
+            assert!(p.first_ms.is_none());
+        }
+        assert!(p.phase("arbitrary request content").is_err());
+        assert_eq!(p.phase, "decode");
+        p.token();
+        let first = p.first_ms.unwrap();
+        p.token();
+        assert_eq!(p.first_ms, Some(first));
+        assert_eq!(p.phase, "stream");
+        assert!(p.last_ms >= first);
     }
 }
