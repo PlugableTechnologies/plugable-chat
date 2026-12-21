@@ -157,6 +157,71 @@ fn needs_registration(variant: &str) -> bool {
     variant.to_ascii_lowercase().contains("-gpu")
 }
 
+// Leave room for complex prose within Foundry's single-request deadline.
+// The original lower bound is still enforced across all sections.
+const SECTION_TOKENS: u32 = 3000;
+fn section_prompt(prompt: &str) -> (usize, String) {
+    static MINIMUM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?i)\b(?:at least|no fewer than|minimum of|minimum:?)\s+([1-9]\d{0,2}(?:,\d{3})+|[1-9]\d*)\s+words\b"
+        ).unwrap()
+    });
+    let mut text = prompt.to_owned();
+    let Some(captures) = MINIMUM.captures(prompt) else {
+        return (0, text);
+    };
+    let count = captures.get(1).unwrap();
+    let minimum = count
+        .as_str()
+        .replace(',', "")
+        .parse::<usize>()
+        .unwrap_or(0);
+    let budget = SECTION_TOKENS as usize / 2;
+    if minimum > budget {
+        text.replace_range(count.range(), &budget.to_string());
+    }
+    (minimum, text)
+}
+
+// The model may conclude too early even on a clean end-of-stream. Continue
+// only explicit lower bounds, without executing tools or changing user history.
+fn continuation(messages: &[ChatMessage], prose: &str, remaining: usize) -> Vec<ChatMessage> {
+    let mut input = messages.to_vec();
+    let extra = (remaining.saturating_add(100)).clamp(200, 700);
+    for (role, content) in [
+        ("assistant", prose.to_owned()),
+        ("user", format!("Continue the same work with about {extra} more words of new material in the same voice. If the ending is already complete, add a relevant epilogue or afterword. Start directly with the additional prose. Do not repeat or summarize any of the preceding text."))
+    ] {
+        input.push(ChatMessage {role:role.into(), content, system_prompt:None, tool_calls:None, tool_call_id:None});
+    }
+    input
+}
+
+fn extension(prose: &str, next: &str) -> Result<String> {
+    // Models sometimes append the original ending verbatim after fresh prose.
+    // Stop at the first replay instead of counting copied paragraphs as progress.
+    let mut seen: std::collections::HashSet<&str> = prose.lines().map(str::trim).collect();
+    let mut keep = 0;
+    for line in next.split_inclusive('\n') {
+        let paragraph = line.trim();
+        if !paragraph.is_empty() && !seen.insert(paragraph) {
+            break;
+        }
+        keep += line.len();
+    }
+    let next = next[..keep].trim();
+    if next.is_empty()
+        || prose.contains(next)
+        || next.contains(prose)
+        || ["<think>", "</think>", "Thinking Process:", "<tool_call>"]
+            .iter()
+            .any(|m| next.contains(m))
+    {
+        return Err("invalid continuation".into());
+    }
+    Ok(format!("\n\n{next}"))
+}
+
 #[tokio::main]
 pub async fn run() -> Result<()> {
     let request: Request = serde_json::from_reader(io::stdin().lock())?;
@@ -212,23 +277,65 @@ pub async fn run() -> Result<()> {
     report(4);
     model.load().await?;
     report(5);
-    let client = model
-        .create_chat_client()
-        .max_tokens(request.max_tokens)
-        .temperature(0.7);
-    let mut stream = client
-        .complete_streaming_chat(&super::map_messages(&request.messages), None)
-        .await?;
     let mut output = io::stdout();
-    while let Some(chunk) = stream.next().await {
-        if let Some(text) = chunk?
-            .choices
-            .first()
-            .and_then(|c| c.delta.content.as_ref())
-        {
-            writeln!(output, "{FRAME}{}", serde_json::to_string(text)?)?;
-            output.flush()?;
+    let mut prose = String::new();
+    let mut remaining_tokens = request.max_tokens;
+    let mut input = request.messages.clone();
+    let mut minimum = 0;
+    if let Some(question) = input.last_mut().filter(|m| m.role == "user") {
+        (minimum, question.content) = section_prompt(&question.content);
+    }
+    for part in 0..=2 {
+        let client = model
+            .create_chat_client()
+            .max_tokens(if part == 0 {
+                remaining_tokens.min(SECTION_TOKENS)
+            } else {
+                remaining_tokens.min(1536)
+            })
+            .temperature(0.7);
+        let mut stream = client
+            .complete_streaming_chat(&super::map_messages(&input), None)
+            .await?;
+        let mut section = String::new();
+        let mut detector = crate::repetition_detector::RepetitionDetector::new();
+        while let Some(chunk) = stream.next().await {
+            remaining_tokens = remaining_tokens.saturating_sub(1);
+            if let Some(text) = chunk?
+                .choices
+                .first()
+                .and_then(|c| c.delta.content.as_ref())
+            {
+                // Continuations are buffered, so the parent cannot see a loop until too late.
+                if part != 0 {
+                    detector.push(text);
+                    if detector.detect_loop().is_some() {
+                        return Err("repeated continuation".into());
+                    }
+                }
+                section.push_str(text);
+                if part == 0 {
+                    writeln!(output, "{FRAME}{}", serde_json::to_string(text)?)?;
+                    output.flush()?;
+                }
+            }
         }
+        if part == 0 {
+            prose = section;
+        } else {
+            let delta = extension(&prose, &section)?;
+            writeln!(output, "{FRAME}{}", serde_json::to_string(&delta)?)?;
+            output.flush()?;
+            prose.push_str(&delta);
+        }
+        let words = prose.split_whitespace().count();
+        if words >= minimum {
+            break;
+        }
+        if part == 2 || words == 0 || remaining_tokens < 256 {
+            return Err("requested minimum was not reached".into());
+        }
+        input = continuation(&request.messages, &prose, minimum - words);
     }
     writeln!(output, "{FRAME}null")?;
     Ok(())
@@ -237,6 +344,45 @@ pub async fn run() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn explicit_minimum_can_extend_a_short_answer_without_replaying_history() {
+        let (minimum, brief) = section_prompt("Write at least 2,400 words about boats");
+        assert_eq!(minimum, 2400);
+        assert_eq!(brief, "Write at least 1500 words about boats");
+        let minimum_words = |prompt: &str| match section_prompt(prompt).0 {
+            0 => None,
+            n => Some(n),
+        };
+        assert_eq!(minimum_words("Write at least 1,500 words"), Some(1500));
+        assert_eq!(minimum_words("No fewer than 1200 words"), Some(1200));
+        assert_eq!(minimum_words("At most 1500 words"), None);
+        assert_eq!(minimum_words("About 1200 words"), None);
+        let prose = "A finished chapter.";
+        let input = continuation(&[], prose, 97);
+        assert_eq!(input[0].role, "assistant");
+        assert_eq!(input[0].content, prose);
+        assert_eq!(input[1].role, "user");
+        assert_eq!(
+            extension(prose, "New material.").unwrap(),
+            "\n\nNew material."
+        );
+        for bad in [prose, "", "<tool_call>oops", "Thinking Process:"] {
+            assert!(extension(prose, bad).is_err());
+        }
+    }
+
+    #[test]
+    fn copied_ending_is_excluded_before_word_counting() {
+        let original = "Opening.\n\nEnding.";
+        for extra in [
+            "Afterword.\n\nEnding.\nMore copies.",
+            "Afterword.\nAfterword.",
+        ] {
+            assert_eq!(extension(original, extra).unwrap(), "\n\nAfterword.");
+        }
+        assert!(extension(original, "Ending.\nMore copies.").is_err());
+    }
+
     #[test]
     fn writer_registers_gpu_components_even_when_the_parent_already_loaded_the_model() {
         assert!(needs_registration("qwen3.5-4b-cuda-gpu:4"));

@@ -878,7 +878,7 @@ pub async fn run_agentic_loop(
                             repetition_detector.push(&token);
                             if let Some((pattern, repetitions)) = repetition_detector.detect_loop() {
                                 let score = pattern.len() * repetitions;
-                                println!("[AgenticLoop] LOOP DETECTED: '{}' repeated {} times (score={})", pattern, repetitions, score);
+                                println!("[AgenticLoop] LOOP DETECTED: {} repetitions (score={})", repetitions, score);
                                 // Emit model-stuck event for frontend
                                 let _ = app_handle.emit(
                                     "model-stuck",
@@ -888,6 +888,10 @@ pub async fn run_agentic_loop(
                                         "score": score
                                     }),
                                 );
+                                if writing {
+                                    turn_failure = Some((crate::turn_failure::TurnFailureKind::EngineError,
+                                        "Writing stopped because the model repeated itself. Try asking for the next section.".into()));
+                                }
                                 // Cancel generation to prevent infinite loop
                                 let _ = iter_cancel_tx.send(true);
                             }
@@ -943,6 +947,10 @@ pub async fn run_agentic_loop(
         // A stopped partial call must never become an executable tool request.
         if turn_outcome == crate::turn_record::TurnOutcome::Cancelled {
             final_response = crate::turn_failure::salvage_partial_reply(answer_after_reasoning(&model_response_text));
+            break;
+        }
+        if writing && turn_failure.is_some() {
+            failed_partial_reply = answer_after_reasoning(&model_response_text).to_owned();
             break;
         }
         // An offline local model can still answer. Only a real engine error fails this stream.
