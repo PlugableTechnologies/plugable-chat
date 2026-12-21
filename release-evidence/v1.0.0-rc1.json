@@ -1,85 +1,137 @@
 {
   "tag": "v1.0.0-rc1",
-  "tested_commit": "e4a48128e074389b16b81c604902d60e4932cab9",
+  "tested_commit": "92d2dee42565b49ae9e674b8daf5cd65e3f1b76d",
   "clean_host_cpu": {
-    "run_at": "2026-12-20T10:05:43Z",
+    "run_at": "2026-12-21T14:58:52Z",
     "host": "windows-latest, one runner per scenario. Attempt 1",
-    "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/50611213070",
-    "junit_sha256": "f40de63d2fb859505b2082c126f40f433b6067aa98c3102bb674e28a4631eb1c",
+    "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/50828252942",
+    "junit_sha256": "c370a047c901577e8cada0fd6eaa5bbab0f68fff650a09a628a15f8c6a5017e4",
     "results": {
-      "driver-absent": "passed",
-      "kill-mid-download": "passed",
-      "proxy-dead": "passed",
-      "readonly-nonadmin": "passed",
-      "quarantined-dll": "passed",
-      "egpu-late-arrival": "passed",
-      "offline-hosts-block": "passed",
-      "xet-hosts-blocked": "passed",
-      "baseline": "passed",
-      "engine-declined": "passed",
-      "crash-capture": "skipped",
-      "low-disk": "passed",
+      "embedding-no-huggingface": "passed",
       "upgrade-over-old": "passed",
-      "egpu-thunderbolt-hint": "passed",
+      "engine-declined": "passed",
+      "sources-ui": "passed",
+      "driver-absent": "passed",
+      "readonly-nonadmin": "passed",
+      "version-visible": "passed",
       "embedding-first-run-contention": "passed",
       "nvidia-present-no-providers": "passed",
-      "sources-ui": "passed",
-      "version-visible": "passed",
+      "baseline": "passed",
+      "low-disk": "passed",
+      "egpu-late-arrival": "passed",
+      "quarantined-dll": "passed",
+      "kill-mid-download": "passed",
+      "egpu-thunderbolt-hint": "passed",
       "embedding-tls-reset-recovers": "passed",
-      "embedding-no-huggingface": "passed"
+      "xet-hosts-blocked": "passed",
+      "offline-hosts-block": "passed",
+      "crash-capture": "skipped",
+      "proxy-dead": "passed"
+    }
+  },
+  "gpu_matrix": {
+    "run_at": "2026-12-21T15:23:26Z",
+    "host": "Windows Server 2025 g5.xlarge, NVIDIA A10G 596.86, i-08750fc651be6668c, us-east-1a, unsigned debug installer",
+    "junit_sha256": "9203bd198351d74d58ee4cf5aad551e883e65a2f7d5860bb264264cbc54094ae",
+    "results": {
+      "gpu-baseline": "passed",
+      "crash-capture": "passed",
+      "network-drop-mid-turn": "passed",
+      "network-drop-mid-tool-call": "passed",
+      "foundry-download-resume": "passed",
+      "baseline": "passed",
+      "quarantined-dll": "passed",
+      "upgrade-over-old": "passed",
+      "xet-hosts-blocked": "passed"
     }
   },
   "mac_development": {
-    "build": "local ad hoc debug, seeded embedding cache",
-    "executable_sha256": "f9c08dc02d17dc3329b3762097d21c6d4b6af16580d9aa6448a9e58c7d1b13fa",
-    "worker_sha256": "ef30a4568db6e3c2ae700c1747c37fd087732679c385ab2e76886e532058e1cb",
-    "model": "mlx-qwen3.5-4b",
+    "packaging": "Ad hoc debug app, release Swift MLX worker, seeded embedding cache",
+    "endurance": {
+      "scenario": "SOAK-01",
+      "started": "2026-12-21T14:34:26.069Z",
+      "model": "mlx-qwen3.5-4b",
+      "requiredSeconds": 1800,
+      "durationSeconds": 1806,
+      "batches": 148,
+      "turns": 2509,
+      "correct": 2509,
+      "bySuite": {
+        "continuity": 500,
+        "quality": 1650,
+        "Chicago": 343,
+        "smoke": 16
+      },
+      "maxTurnMs": 2463,
+      "retries": 0,
+      "executableSha256": "b0ef22b298d1892ed318364b0efed670dc42e1a196a49577434e8a78df2ad97f",
+      "originalReportSha256": "e0463cad65028a66e4243b0ff14ce9ce168a0981509247528042d142d2709418",
+      "pass": true,
+      "scope": "30 minutes per user instruction. Revalidated all stored results using the 30-minute duration."
+    },
     "suites": {
       "smoke": {
-        "correct": 1,
-        "total": 1,
-        "report_sha256": "1f038d9842cffb46fbdb8e38fd2ccd45cf1ddf7c535af211badc7cb3d5df98ca"
+        "pass_check": true,
+        "report_sha256": "55e6429d1b498e5337ed420ebab0f522bcb7f6366f5a84a05a56a570b33c7beb"
       },
       "continuity": {
-        "correct": 10,
-        "total": 10,
-        "report_sha256": "241d3c59ab4e763106c6098834e1c0997435602f49fc887f1e6e78dfe50a8f99"
+        "pass_check": true,
+        "report_sha256": "149a4fe515984ca548861e36898685ebd617b54567c37b430e1b7cd4d8b11ad9"
       },
       "Chicago": {
-        "correct": 7,
-        "total": 7,
-        "report_sha256": "a97aff5f4ecf749fbeae2ac832bdc717cfdd7ce7a870da481cde60dadec4ed57"
+        "pass_check": true,
+        "report_sha256": "b16aea6791a5648441e39760abf4491415e1ac072f86400e4c673dc18b7ed1f2"
       },
       "quality": {
-        "correct": 50,
-        "total": 50,
-        "report_sha256": "632fd779b414d1adaf3aff19692be459513aa79b6326f721f3fc5392e015b9aa"
-      },
-      "local_mcp": {
-        "correct": 2,
-        "total": 2,
-        "replies_sha256": "67c4fa1710cf27eab5aae66a967dbff24b7854dfd69fd3e33b20dceb137456dd"
+        "pass_check": true,
+        "report_sha256": "55c8030beaa5cfff28a42d58c0cc53c99419b883341a48c207edce80eb816fba"
       }
     },
-    "endurance": [
-      {
-        "pass": false,
-        "duration_seconds": 4224,
-        "batches_passed": 190,
-        "failed_suite": "quality",
-        "error": "Timed out waiting for turn 1",
-        "report_sha256": "80bd23d80adc76dfbbd97ba82e52fe3ebef06f3947aee8b31efb191bef6d240f",
-        "last_batch_sha256": "21f32833f31da32fd7f29b550e41b54941683736ec0b759d127ad9b1a0ac7631"
+    "local_mcp": "passed"
+  },
+  "windows_development": {
+    "installer_sha256": "65937a2da57256e02ef3fe15f0070332fd824edea92a41ff89abe414c11c05f7",
+    "matrix_sha256": "9203bd198351d74d58ee4cf5aad551e883e65a2f7d5860bb264264cbc54094ae",
+    "installer_checks_passed": 29,
+    "network_drop_words": 1986,
+    "followup_words": 1,
+    "teardown_verified": true,
+    "chicago": {
+      "total": {
+        "screenshot_sha256": "39a6ebeadd8d86091549ad256af409601f0cf6132df64ea7045504b6619bf8f9",
+        "waited_seconds": 581,
+        "visual_check": "matched reference"
       },
-      {
-        "pass": false,
-        "duration_seconds": 2364,
-        "batches_passed": 85,
-        "failed_suite": "Chicago",
-        "error": "MLX timed out on Chicago-1",
-        "report_sha256": "57c61eb0d845c0917aa8107ea19dad0047d5b0a5a9faaff272ac11a471a30069",
-        "last_batch_sha256": "bd289f8b73f096680bfee56625f049f72b9d3029900e4570b8004be648dbba6f"
+      "top-types": {
+        "screenshot_sha256": "626ac628387182b1aa37fb127f39d8def33d852ef317892a0a0a3a0d38c995e5",
+        "waited_seconds": 463,
+        "visual_check": "matched reference"
+      },
+      "arrests": {
+        "screenshot_sha256": "c2600c2d50724a24ccfed9d09d6fb56715a2df575209a5f5156b49747ce2f4c4",
+        "waited_seconds": 469,
+        "visual_check": "matched reference"
+      },
+      "area": {
+        "screenshot_sha256": "27c44531e90b63213b644b3ac0fda7710747e83acba614458dbb292ba1096a5f",
+        "waited_seconds": 463,
+        "visual_check": "matched reference"
+      },
+      "homicides": {
+        "screenshot_sha256": "a3cb85a58b2b0462ff0a37220f71d489d1c17ba7fa1bea7062b8f51a1d907489",
+        "waited_seconds": 463,
+        "visual_check": "matched reference"
+      },
+      "guns": {
+        "screenshot_sha256": "accd979c05d310574b6ff07d0913ab221e417947e6687f16148bdedfc41c0d6d",
+        "waited_seconds": 460,
+        "visual_check": "matched reference"
+      },
+      "month": {
+        "screenshot_sha256": "acd5f18d8ed5642706c007e0663a7ef8ac5d185e490b6b0d320f0c4957b684c1",
+        "waited_seconds": 463,
+        "visual_check": "matched reference"
       }
-    ]
+    }
   }
 }
