@@ -8,11 +8,11 @@ Open the [latest release](https://github.com/PlugableTechnologies/plugable-chat/
 
 | Your computer | Download this file | Status |
 |---|---|---|
-| Windows 10 or 11 (64-bit) | `plugable-chat_<version>_x64-setup.exe` | **Tested.** Signed by LEANCODE, INC. Install, update, repair and uninstall checked; chat checked on an NVIDIA A10G |
-| Windows, managed by IT | `plugable-chat_<version>_x64_en-US.msi` | **Tested**, same checks as the setup file |
+| Windows 10 or 11 (64-bit) | `plugable-chat_<version>_x64-setup.exe` | Check for the LEANCODE, INC. signature. GPU testing used an NVIDIA A10G. |
+| Windows, managed by IT | `plugable-chat_<version>_x64_en-US.msi` | For managed deployment. Test in your environment before rollout. |
 | Linux preview (any distribution) | `plugable-chat_<version>_amd64.AppImage` | Built and signed in CI; **not yet run-tested** |
 | Linux preview (Debian/Ubuntu, Fedora/RHEL) | `.deb` or `.rpm` | Built and signed in CI; **not yet run-tested** |
-| macOS (Apple Silicon, M1 or later) | `plugable-chat_<version>_aarch64.dmg` | Built in CI and signed (ad hoc). **rc15's Mac file did not start; fixed in rc16**, and CI now launches the app and checks that its AI engine loads. A full chat on a Mac has been checked by hand only on one machine. Until Apple notarization is set up, macOS asks you to confirm the first open (right-click, *Open*) |
+| macOS 26 or later (Apple Silicon) | `plugable-chat_<version>_aarch64.dmg` | For 1.0 candidates, drag the app to Applications. First launch downloads about 3.1 GB of Qwen model files for Swift MLX. |
 
 While every release is still a pre-release, GitHub's "latest" link does not point at it: open the
 [Releases page](https://github.com/PlugableTechnologies/plugable-chat/releases) and choose the newest entry.
@@ -22,9 +22,9 @@ While every release is still a pre-release, GitHub's "latest" link does not poin
 - **Windows:** an NVIDIA RTX graphics card of the Ampere generation or newer (RTX 30-series or later) with a current NVIDIA driver.
   Tested on a data-center Ampere card (A10G); consumer RTX cards are expected to work but have not been tested. Older cards
   (Tesla T4, RTX 20-series) are not supported.
-- About **6 GB** of free disk space and an **internet connection** the first time you start the app (graphics components of about
+- On Windows, allow about **6 GB** of free disk space and an **internet connection** the first time you start the app (graphics components of about
   1.5 GB and an AI model of about 2.5 to 4 GB download then).
-- Administrator rights to install (the app installs for all users on the computer).
+- Windows installation requires administrator rights and installs for all users.
 
 **You do not need to install Foundry Local (or anything else from Microsoft) first.** Plugable Chat includes its own AI
 engine and downloads the model itself. If the app cannot start, it shows a message with the exact cause and links to what to

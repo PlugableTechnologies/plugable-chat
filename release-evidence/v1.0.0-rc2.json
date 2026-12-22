@@ -1,0 +1,131 @@
+{
+  "tag": "v1.0.0-rc2",
+  "tested_commit": "787afa581b78bcd2cd749a64828fc667503d2a1c",
+  "clean_host_cpu": {
+    "run_at": "2026-12-22T09:07:24Z",
+    "host": "windows-latest, one runner per scenario. Attempt 1",
+    "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51018226054",
+    "junit_sha256": "78cb42d3626984106bd09c0694593f700eddb5b4d6102f6fd32f7199b692dd52",
+    "results": {
+      "embedding-first-run-contention": "passed",
+      "nvidia-present-no-providers": "passed",
+      "crash-capture": "skipped",
+      "engine-declined": "passed",
+      "driver-absent": "passed",
+      "embedding-no-huggingface": "passed",
+      "proxy-dead": "passed",
+      "egpu-thunderbolt-hint": "passed",
+      "sources-ui": "passed",
+      "kill-mid-download": "passed",
+      "upgrade-over-old": "passed",
+      "version-visible": "passed",
+      "embedding-tls-reset-recovers": "passed",
+      "baseline": "passed",
+      "readonly-nonadmin": "passed",
+      "xet-hosts-blocked": "passed",
+      "offline-hosts-block": "passed",
+      "low-disk": "passed",
+      "egpu-late-arrival": "passed",
+      "quarantined-dll": "passed"
+    }
+  },
+  "gpu_matrix": {
+    "run_at": "2026-12-22T09:35:24Z",
+    "host": "Windows Server 2025 g5.xlarge, NVIDIA A10G 596.86, i-085937a977070ebbb, us-east-1a, unsigned debug installer",
+    "junit_sha256": "0bd56dc1664e50c6fa36974ee50a2d20173f3ac9b1c71f7d5724e5bf8fd78e07",
+    "results": {
+      "gpu-baseline": "passed",
+      "crash-capture": "passed",
+      "network-drop-mid-turn": "passed",
+      "network-drop-mid-tool-call": "passed",
+      "foundry-download-resume": "passed",
+      "baseline": "passed",
+      "quarantined-dll": "passed",
+      "upgrade-over-old": "passed",
+      "xet-hosts-blocked": "passed"
+    }
+  },
+  "mac_development": {
+    "packaging": "Ad hoc debug app, release Swift MLX worker, seeded embedding cache",
+    "endurance": {
+      "scenario": "SOAK-01",
+      "driver": "native-cli",
+      "executableSha256": "c204478a73f59350efde355633ace233f3f278032e6f9d16eefe564240c63a92",
+      "model": "mlx-qwen3.5-4b",
+      "started": "2026-12-22T08:41:26.717Z",
+      "retries": 0,
+      "durationSeconds": 1802,
+      "pass": true,
+      "crashes": 0,
+      "stalls": 0,
+      "requiredSeconds": 1800,
+      "batches": 146,
+      "correct": 2492,
+      "report_sha256": "8e59adad70bd4fdfa86bdae40d93df33a29c3b38fe20c924acd48e8cf24ba6cf"
+    },
+    "suites": {
+      "smoke": {
+        "pass_check": true,
+        "report_sha256": "b05386a5ad82a487383f0a0fab9a586a15348f19ea77ebb1bf76da572fab2e2a"
+      },
+      "continuity": {
+        "pass_check": true,
+        "report_sha256": "38578b6a4468b5a200e27d01a1131727f6af6d517ee05fe45bb7be5062693b9d"
+      },
+      "Chicago": {
+        "pass_check": true,
+        "report_sha256": "2d663f0ceb1f3edea04a7b666ec9d8f65933de0f5a772170236c637040f2a022"
+      },
+      "quality": {
+        "pass_check": true,
+        "report_sha256": "cbaf0ca77111d3403ef9116cd1db41a4a9161b756250688a6f66de1eed3e6ae5"
+      }
+    },
+    "local_mcp": "passed"
+  },
+  "windows_development": {
+    "installer_sha256": "2a23f867feca1a71199bfdefb7b81d82a86f84e1b2d683d437fb076ee881c9b7",
+    "matrix_sha256": "0bd56dc1664e50c6fa36974ee50a2d20173f3ac9b1c71f7d5724e5bf8fd78e07",
+    "installer_checks_passed": 29,
+    "network_drop_words": 1986,
+    "followup_words": 1,
+    "teardown_verified": true,
+    "chicago": {
+      "total": {
+        "screenshot_sha256": "26f87e622d90f9f720be08dea9934c7e63557a14d372cdbde96c761dc6f3670b",
+        "waited_seconds": 499,
+        "visual_check": "matched reference"
+      },
+      "top-types": {
+        "screenshot_sha256": "af513f34ebbe706326e763d989961b8583f80ef05205e4a09fdebed84f931f66",
+        "waited_seconds": 460,
+        "visual_check": "matched reference"
+      },
+      "arrests": {
+        "screenshot_sha256": "a00d7ebf90bdaf6c139a7673cc83fa4354807955619eec69835806dd330c12a7",
+        "waited_seconds": 457,
+        "visual_check": "matched reference"
+      },
+      "area": {
+        "screenshot_sha256": "bda19e41d2614c06bcd0fca2e2f5530eba57ea3d200f73d993d5c445561f00bf",
+        "waited_seconds": 460,
+        "visual_check": "matched reference"
+      },
+      "homicides": {
+        "screenshot_sha256": "f3588567420f5c02410d51024aae97ff11cba3a9bb5afc26012bd385907d2c81",
+        "waited_seconds": 457,
+        "visual_check": "matched reference"
+      },
+      "guns": {
+        "screenshot_sha256": "7e5142d21daac6367458636878f6b9ce9ba2d40c4a311b81ef3ad62d0afa895e",
+        "waited_seconds": 457,
+        "visual_check": "matched reference"
+      },
+      "month": {
+        "screenshot_sha256": "550c991d26f1dd64faa422ac6fb8519a2751edf960c50796629e22a1dad116e7",
+        "waited_seconds": 460,
+        "visual_check": "matched reference"
+      }
+    }
+  }
+}
