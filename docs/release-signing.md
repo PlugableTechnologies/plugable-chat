@@ -8,7 +8,7 @@ happens, who can approve it, and what to do when it breaks.
 1. Push a tag from `main`: `v1.2.3`, or `v1.2.3-rc1` for a prerelease.
 2. `verify-tag` checks the tag commit is on `main`. A tag on any other branch fails here,
    before anyone is asked to approve.
-3. Both signing jobs wait for the [release-signing environment](https://github.com/PlugableTechnologies/plugable-chat/settings/environments/22981104566/edit). Either `bernieplug` or `dnuzum` must approve, and the initiating account cannot approve its own run. Administrator bypass is disabled. Only `main` and `v*` tags can deploy.
+3. Both signing jobs wait for the [release-signing environment](https://github.com/PlugableTechnologies/plugable-chat/settings/environments/22981104566/edit). One manual approval from either `bernieplug` or `dnuzum` is required. On December 22, 2026, at the release owner’s request, self-review replaced the second-person requirement. A reviewer can approve a run they started. Signing and publication still require separate decisions. Administrator bypass is disabled. Only `main` and `v*` tags can deploy.
 4. Windows signs and timestamps the executables and installers with the company EV certificate. macOS builds the Apple Silicon MLX worker before signing. It signs nested code first, then notarizes and staples the app and disk image separately. Gatekeeper verifies the mounted app and image. Runners with Metal also run a ten-turn conversation. A missing GPU is reported as unverified.
 5. `build-linux` builds `.deb`, `.rpm` and `.AppImage`. Linux has no Authenticode, so each
    file gets a Sigstore signature (`*.sigstore.json`), plus `SHA256SUMS`. No approval or

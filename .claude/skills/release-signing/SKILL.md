@@ -9,7 +9,7 @@ Operator guide: `docs/release-signing.md` (rotation, renewal, credentials). Neve
 token, client `.p12` and password stay with the user (ingested by brix-cli `ingest_digicert_signing_secrets.py`).
 
 ## Before you push a release tag
-All of these, in order; a tag starts signing and publishing immediately, so none can be done afterwards:
+All of these, in order; a tag starts the workflow and queues signing for review:
 1. `scripts/preflight.sh` and CI green on the exact commit (Linux and Windows).
 2. `clean-host.yml` green (CPU scenarios, free runners).
 3. **GPU box run green on the signed-to-be installer's commit** ([gpu-validation](../gpu-validation/SKILL.md)): always,
@@ -34,12 +34,10 @@ All of these, in order; a tag starts signing and publishing immediately, so none
 - GitHub Environment **`release-signing`**: secrets `SM_HOST`, `SM_API_KEY`, `SM_CLIENT_CERT_FILE_B64`,
   `SM_CLIENT_CERT_PASSWORD`, `SM_KEYPAIR_ALIAS`. Required reviewers: `bernieplug` or `dnuzum`. Deployment branches: `main`
   and `v*` tags (the first smoke run failed because `main` was not allowed yet).
-- **Never approve your own signing run.** The person or agent that dispatched it must not approve; the auto-mode safety
-  check blocks it, and the two-person gate is the point. **Current state (2026-09-30): Required reviewers is switched OFF on
-  `release-signing`, by the user, to get the pipeline working. "Allow administrators to bypass configured protection rules"
-  is still ticked; still the case for rc13 (2026-10-17), released with no approval by the user's choice. Before the first real release turn Required reviewers back on (`bernieplug`, `dnuzum`) and untick the
-  bypass box; with the bypass ticked any repo admin can skip the gate.** A smoke job can get stuck in "waiting" if its gate was
-  created just before the setting changed: cancel the run and dispatch again.
+- Single-person releases are enabled. Keep required reviewers on, `prevent_self_review` false and
+  `can_admins_bypass` false. Either listed human reviewer may approve a run they initiated.
+  Leave signing and publication as separate manual approvals. Verify the signed packages and record
+  installed-app evidence before publication, following the [operator guide](../../../docs/release-signing.md).
 - Tag ruleset "Restrict v* release tags". `release.yml` (verify-tag -> build-windows in the environment -> build-linux with
   cosign/attestations -> publish) is an ask-first file; Windows job timeout is 180 min.
 
