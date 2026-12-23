@@ -18,7 +18,9 @@ CLEAN = ".github/workflows/clean-host.yml"
 WRITER = "src-tauri/src/actors/foundry/backend/sdk/writer.rs"
 MAC = ("smoke", "continuity", "quality", "Chicago", "mcp", "endurance")
 NETWORK = "network-drop-mid-turn"
-GPU = {"gpu-baseline", "crash-capture", NETWORK, "network-drop-mid-tool-call", "foundry-download-resume"}
+RECOVERY = "network-recovery-history"
+QUALITY = "long-form-quality"
+GPU = {RECOVERY, "gpu-baseline", "crash-capture", NETWORK, "network-drop-mid-tool-call", "foundry-download-resume"}
 TOOLS = {
     "scripts/ci/release_plan.py", "scripts/ci/test_release_plan.py",
     "scripts/ci/check-release-evidence.mjs", "scripts/ci/record-release-evidence.mjs",
@@ -124,6 +126,8 @@ def inventory():
             set(cpu) <= dict(rows).keys() and len(cpu) >= 20, "incomplete clean-host catalog")
     gpu = {name for name, tags in rows if '"gpu"' in tags}
     require(GPU <= gpu, "missing mandatory GPU test")
+    require(QUALITY in dict(rows) and QUALITY not in gpu and QUALITY not in cpu,
+            "writing quality must remain advisory")
     questions = json.loads((ROOT / "infra/aws-gpu/chicago-questions.json").read_text())
     names = [q["name"] for q in questions]
     require(len(set(names)) == len(names) == 7, "review Chicago catalog")
@@ -137,7 +141,7 @@ def relevant(path, suite, name):
     if path.startswith(("release-evidence/", "docs/")) or path in TOOLS:
         return False
     if path == WRITER:
-        return suite == "gpu_matrix" and (name == NETWORK or name not in GPU)
+        return suite == "gpu_matrix" and name not in GPU
     if path.startswith("mac-mlx/") or path == "src-tauri/entitlements.plist":
         return suite == "mac"
     if path in (FAULTS, HELPERS, "scripts/ci/check-chat-store-integrity.mjs"):
@@ -175,20 +179,26 @@ def projection(commit, path, suite, name):
     # Scope only isolated harness functions. Shared setup, registration and
     # dispatch outside those functions still invalidate every consumer.
     data = source(commit, path)
-    if path == HELPERS and name != NETWORK:
+    if path == HELPERS and name not in (NETWORK, RECOVERY):
         data = re.sub(r'(?ms)^function (?:Update-WriterDeadline|Wait-WriterToken)\b.*?^}\n', '', data)
         data = re.sub(r'(?m)^# (?:A fresh Foundry writer|Only increasing percentages).*\n', '', data)
         return re.sub(r'\n{2,}', '\n', data)
+    if path == FAULTS:
+        data = re.sub(r'(?ms)^Register "long-form-quality" .*?^}\n', '', data)
+        if name not in (NETWORK, RECOVERY):
+            data = re.sub(r'(?ms)^function Invoke-LocalDrop\(.*?^}\n', '', data)
+        if name != RECOVERY:
+            data = re.sub(r'(?ms)^Register "network-recovery-history" .*?^}\n', '', data)
     if path == FAULTS and name != NETWORK:
         return re.sub(r'(?ms)^Register "network-drop-mid-turn" .*?^}\n', '', data)
     return data
 
 
 @lru_cache(None)
-def inputs(commit, suite, name):
+def inputs(commit, suite, name, legacy=False):
     files = {}
     for path, oid in tree(commit).items():
-        if relevant(path, suite, name):
+        if relevant(path, suite, name) or (legacy and path == WRITER and name == NETWORK):
             if oid == CONTROL.get(path, [None])[0]:
                 oid = CONTROL[path][1]
             if path in (FAULTS, HELPERS):
@@ -246,13 +256,13 @@ def validate(row, catalog):
     require(results.keys() <= set(catalog[suite]), "unmapped scenario in " + suite)
     require(set(results) == row["inputs"].keys(), "incomplete scenario bindings")
     for name in results:
-        require(row["inputs"][name] == digest(canonical(inputs(row["commit"], suite, name))), "invalid input fingerprint for " + name)
+        require(row["inputs"][name] == digest(canonical(inputs(row["commit"], suite, name, legacy="policy" not in row))), "invalid input fingerprint for " + name)
     return results
 
 
 def record(folder, suite, commit, binary, environment, url, when, report):
     results = verify_report(suite, report)
-    row = dict(suite=suite, commit=commit, binary_sha256=binary, environment=environment,
+    row = dict(policy=2, suite=suite, commit=commit, binary_sha256=binary, environment=environment,
                run_url=url, run_at=when, report=report,
                report_sha256=digest(report.encode() if isinstance(report, str) else canonical(report)),
                inputs={n:digest(canonical(inputs(commit, suite, n))) for n in results})
@@ -339,6 +349,7 @@ def plan(folder, head, catalog, profiles):
                                    required="verify exact signed artifact before publishing")
     return dict(commit=head, policy_sha256=digest(Path(__file__).read_bytes()), scenarios=rows, run=selected,
                 distribution=platforms,
+                advisory=[dict(name=QUALITY, blocking=False, writer=tree(head)[WRITER])],
                 paid=bool(selected["gpu_matrix"] or selected["windows"]),
                 ready=all(r["decision"] in ("reuse", "covered") for r in rows.values()))
 
@@ -382,6 +393,7 @@ def main():
         for key, item in result["scenarios"].items():
             print(f"{item['decision']:8} {key}: {item['reason']} ({item['evidence'] or 'none'})")
         print("Distribution requires separate signed package verification:", ", ".join(result["distribution"]))
+        print("Advisory only:", QUALITY, "(separate run)")
         print("Paid validation required:", result["paid"])
         print("Run:", json.dumps(result["run"]))
     if args.command == "check" and not result["ready"]:

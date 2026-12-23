@@ -15,6 +15,52 @@ function Check([string]$name, [bool]$ok, $detail = "") {
     if (-not $ok) { $script:failed++ }
     "{0}  {1} {2}" -f ($(if ($ok) { "PASS" } else { "FAIL" })), $name, $detail
 }
+# Exercise the real scenario bodies with simulated process, firewall and store.
+# Parsing only the named definitions keeps disposable-host setup off the developer machine.
+& {
+    $errors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'faults.ps1'), [ref]$null, [ref]$errors)
+    if ($errors.Count) { throw $errors[0] }
+    $def = $ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-LocalDrop'}, $true)
+    . ([scriptblock]::Create($def.Extent.Text))
+    $NetDropRule = 'mock'
+    $ctx = @{Dir=$tmp}
+    $state = @{blocked=$false; history=$false; ready='ready'; seen=$true}
+    function Start-Fresh {}
+    function Start-TurnApp {
+        param($Ctx,$Prompts,$EnvVars,$Name)
+        $state.count = $Prompts.Count
+        @{Process=@{HasExited=$false;ExitCode=0};ReplyFile='fake';RunStateFile=(Join-Path $tmp 'not-running')}
+    }
+    function Wait-Until { $true }
+    function Wait-WriterToken { $state.seen }
+    function Start-NetworkDrop { $state.blocked=$true }
+    function Stop-NetworkDrop { $state.blocked=$false }
+    function Start-Sleep {}
+    function Get-NetFirewallRule { if ($state.blocked) { 1..2 | ForEach-Object { @{Enabled='True';Action='Block'} } } }
+    function Wait-AppExit { $state.done=$true; $true }
+    function Get-AppCrashEvents {}
+    function Get-ChatStoreFailures { $state.history=$true }
+    function Read-ReplyRecords {
+        if (-not $state.done) { return ,@() }
+        $items = @([pscustomobject]@{prompt_index=0;outcome='ok';reply='A lighthouse guides ships.';chat_id='one'})
+        if ($state.count -eq 2) { $items += [pscustomobject]@{prompt_index=1;outcome='ok';reply=$state.ready;chat_id='one'} }
+        return ,$items
+    }
+    $result = Invoke-LocalDrop $ctx $false
+    Check 'ordinary answer has no length gate' ($result.Failures.Count -eq 0 -and -not $state.history -and -not $state.blocked)
+    $state.done=$false
+    $result = Invoke-LocalDrop $ctx $true
+    Check 'follow-up verifies history' ($result.Failures.Count -eq 0 -and $state.history -and -not $state.blocked)
+    $state.done=$false
+    $state.ready='incorrect'
+    $result = Invoke-LocalDrop $ctx $true
+    Check 'bad follow-up blocks release' ($result.Failures -contains 'incorrect follow-up')
+    $state.seen=$false
+    $rejected=$false
+    try { Invoke-LocalDrop $ctx $false } catch { $rejected=$_.Exception.Message -match 'no streaming token' }
+    Check 'must interrupt a live answer' ($rejected -and -not $state.blocked)
+}
 $clock = @{ Deadline = 180; Percent = 0 }
 $marker = '[gpu] still registering providers after 180s (latest: CUDAExecutionProvider '
 Update-WriterDeadline $clock @('unrelated', ($marker + '0%')) 120

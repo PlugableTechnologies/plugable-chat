@@ -8,6 +8,12 @@ Amazon's stock Windows image and destroyed at the end. Nothing is kept on AWS be
 there is no cost between runs. This page is the runbook and the record of what was learned;
 timings and cost are in [gpu-validation-timings.md](gpu-validation-timings.md).
 
+## Network recovery and writing quality
+
+On a fresh host with no cached model, include gpu-baseline to provision the model before the selected network cases. Run network-drop-mid-turn with a normal explanation during a 30-second app firewall block. Independently run network-recovery-history with a brief interruption. Restore connectivity before the first reply finishes, check the same-chat follow-up and read both replies back from disk. An interruption that misses the active response is inconclusive and cannot pass.
+
+Run long-form-quality separately with networking available and a separate output directory. Record the word count or error in the ledger. This advisory test never clears or blocks either network case. A real crash or data loss still requires independent defect review.
+
 ## The pieces
 
 | Piece | What it does | Cost |

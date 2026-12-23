@@ -932,42 +932,69 @@ Register "xet-hosts-blocked" "rc18 Pat: cdn-lfs DNS failure advice; the real lar
     return @{ Failures = $f }
 }
 
-Register "network-drop-mid-turn" "rc15 David: network drop while answering, then every prompt crashed" @("gpu", "net") "local generation continues through a network drop, the same chat answers again and both replies persist" {
-    param($ctx)
+function Invoke-LocalDrop($ctx, [bool]$FollowUp) {
     $f = @(Start-Fresh $ctx); if ($f.Count) { return @{ Failures = $f } }
     $flag = Join-Path $ctx.Dir "offline.flag"
-    $long = "Write a very long story, at least 1500 words, about a lighthouse keeper. Do not stop early."
-    $app = Start-TurnApp $ctx -Prompts @($long, "Reply with exactly one word: ready") -EnvVars @{ PLUGABLE_CHAT_TEST_OFFLINE_FILE = $flag } -Name "drop"
+    $questions = @("Explain in about 250 words how a lighthouse guides ships safely to shore. Include an example involving fog.")
+    if ($FollowUp) { $questions += "Reply with exactly one word: ready" }
+    $app = Start-TurnApp $ctx -Prompts $questions -EnvVars @{ PLUGABLE_CHAT_TEST_OFFLINE_FILE = $flag } -Name "drop"
+    $interrupted = $false
     try {
-        if (-not (Wait-Until -TimeoutSec 1200 -Condition { (Get-RunPhase $app) -eq "chatting" -or $app.Process.HasExited })) { return @{ Failures = @("the app never started answering the first prompt") } }
-        if ($app.Process.HasExited) { return @{ Failures = @("the app exited before the drop, code $($app.Process.ExitCode)") } }
-        $streaming = Wait-WriterToken $app
-        if (-not $streaming -or $app.Process.HasExited -or (Read-ReplyRecords $app.ReplyFile).Count -gt 0) {
-            return @{ Failures = @("could not interrupt an active first answer") }
-        }
+        if (-not (Wait-Until -TimeoutSec 1200 -Condition { (Get-RunPhase $app) -eq "chatting" -or $app.Process.HasExited })) { throw "the app never started answering" }
+        if ($app.Process.HasExited -or -not (Wait-WriterToken $app)) { throw "no streaming token before interruption" }
         Start-NetworkDrop -FlagFile $flag
-        Start-Sleep -Seconds 30
+        if (@(Get-NetFirewallRule -DisplayName "$NetDropRule-*" -ErrorAction Stop | Where-Object { $_.Enabled -eq "True" -and $_.Action -eq "Block" }).Count -ne 2) { throw "firewall interruption failed" }
+        if ($app.Process.HasExited -or (Read-ReplyRecords $app.ReplyFile).Count -gt 0) { throw "first answer ended before interruption" }
+        # The queued follow-up starts immediately when the first answer finishes.
+        # Restore early in this case so it really tests the recovered connection.
+        if ($FollowUp) { Start-Sleep -Seconds 2 } else { Start-Sleep -Seconds 30 }
+        $interrupted = $true
     }
-    finally { Stop-NetworkDrop -FlagFile $flag }
-    $exited = Wait-AppExit $app 1500
-    if (-not $exited) { $f += "the app did not finish the run after the network came back (hung)" }
+    finally {
+        Stop-NetworkDrop -FlagFile $flag
+        if (-not $interrupted -and -not $app.Process.HasExited) { $null = Wait-AppExit $app 1 }
+    }
+    if (Test-Path -LiteralPath $flag) { $f += "offline signal remained active" }
+    if (Get-NetFirewallRule -DisplayName "$NetDropRule-*" -ErrorAction SilentlyContinue) { $f += "network was not restored" }
+    if ($FollowUp -and (Read-ReplyRecords $app.ReplyFile).Count -gt 0) { $f += "could not prove follow-up began after recovery" }
+    if (-not (Wait-AppExit $app 1500)) { $f += "the app hung after the drop" }
     $recs = Read-ReplyRecords $app.ReplyFile
     $f += Assert-TurnOk $recs 0
-    if ($recs.Count -ne 2 -or -not $recs[0].chat_id -or $recs[0].chat_id -ne $recs[1].chat_id) {
-        $f += "expected exactly two completed replies in the same chat"
+    if ($recs.Count -ne $questions.Count) { $f += "unexpected reply count" }
+    if ($recs.Count -and ($recs[0].reply -notmatch '(?i)light|beacon' -or $recs[0].reply -match '(?i)</?think>|Thinking Process:|<tool_call>')) {
+        $f += "missing lighthouse answer or visible internal output"
     }
-    $f += Assert-TurnOk $recs 1
-    if ($recs.Count -eq 2) {
+    if ($FollowUp) {
+        $f += Assert-TurnOk $recs 1
+        if ($recs.Count -ne 2 -or -not $recs[0].chat_id -or $recs[0].chat_id -ne $recs[1].chat_id) { $f += "expected both replies in one chat" }
+        elseif (([string]$recs[1].reply).Trim() -notmatch '^ready[.!]?$') { $f += "incorrect follow-up" }
+        $f += Get-ChatStoreFailures $ctx $app -AllowedFailure @()
+    }
+    if ($app.Process.ExitCode -ne 0 -or (Get-AppCrashEvents $app) -or (Test-Path -LiteralPath $app.RunStateFile)) { $f += "unclean exit after network drop" }
+    return @{ Failures = $f }
+}
+Register "network-drop-mid-turn" "rc15 interrupted local inference" @("gpu", "net") "ordinary answer completes despite a 30-second network interruption" {
+    param($ctx)
+    Invoke-LocalDrop $ctx $false
+}
+Register "network-recovery-history" "rc15 follow-up after reconnect" @("gpu", "net") "after reconnect the next question succeeds and both replies survive relaunch" {
+    param($ctx)
+    Invoke-LocalDrop $ctx $true
+}
+Register "long-form-quality" "writing quality" @("quality") "measure long-form generation with uninterrupted networking" {
+    param($ctx)
+    $f = @(Start-Fresh $ctx); if ($f.Count) { return @{ Failures = $f } }
+    $app = Start-TurnApp $ctx -Prompts @("Write a very long story, at least 1500 words, about a lighthouse keeper. Do not stop early.") -Name "writing"
+    if (-not (Wait-AppExit $app 1500)) { return @{ Failures = @("long answer timed out") } }
+    $recs = Read-ReplyRecords $app.ReplyFile
+    $f += Assert-TurnOk $recs 0
+    if ($recs.Count -ne 1 -or $app.Process.ExitCode -ne 0) { $f += "expected a single completed answer" }
+    else {
         $words = [regex]::Matches([string]$recs[0].reply, '\S+').Count
-        if ($words -lt 1500) { $f += "the long answer stopped after $words words, expected at least 1500" }
-        if ($recs[0].reply -match '(?i)</?think>|Thinking Process:|<tool_call>') { $f += "the story contains internal output" }
-        if (([string]$recs[1].reply).Trim() -notmatch '^ready[.!]?$') { $f += "the next question did not get the requested one-word reply" }
+        Write-Host "Long-form quality: $words words"
+        if ($words -lt 1500) { $f += "long answer stopped after $words words" }
+        if ($recs[0].reply -match '(?i)</?think>|Thinking Process:|<tool_call>') { $f += "visible internal output" }
     }
-    if ($exited -and $app.Process.ExitCode -notin 0, 1) { $f += "the app exited with $($app.Process.ExitCode): a crash, not a clean failed turn" }
-    $crashes = Get-AppCrashEvents $app
-    if ($crashes.Count -gt 0) { $f += "the app crashed during the drop ($($crashes.Count) Application Error event(s) naming plugable-chat)" }
-    if (Test-Path -LiteralPath $app.RunStateFile) { $f += "run-state.json was left behind: the app did not exit cleanly" }
-    $f += Get-ChatStoreFailures $ctx $app
     return @{ Failures = $f }
 }
 

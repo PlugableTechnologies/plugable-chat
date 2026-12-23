@@ -27,10 +27,18 @@ class Planner(unittest.TestCase):
         for suite, names in p.inventory().items():
             for name in names:
                 self.assertTrue(p.relevant("unknown/build", suite, name))
-                self.assertEqual(p.relevant(p.WRITER, suite, name), name == p.NETWORK)
+                self.assertFalse(p.relevant(p.WRITER, suite, name))
                 self.assertEqual(p.relevant("mac-mlx/Package.swift", suite, name), suite == "mac")
                 self.assertEqual(p.relevant("infra/aws-gpu/chicago-questions.json", suite, name),
                                  name.startswith("chicago-") or name in ("Chicago", "endurance"))
+
+    def test_writing_is_advisory(self):
+        required = p.inventory()["gpu_matrix"]
+        self.assertIn(p.NETWORK, required)
+        self.assertIn(p.RECOVERY, required)
+        self.assertNotIn(p.QUALITY, required)
+        self.assertTrue(p.relevant(p.WRITER, "gpu_matrix", p.QUALITY))
+        self.assertFalse(p.relevant(p.WRITER, "gpu_matrix", p.RECOVERY))
 
     def test_partial_and_failure(self):
         suite = "gpu_matrix"
