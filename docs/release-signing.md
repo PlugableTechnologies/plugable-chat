@@ -32,7 +32,7 @@ Add all six as **environment secrets** in [release-signing](https://github.com/P
 
 | Name | Value |
 | --- | --- |
-| `APPLE_SIGNING_IDENTITY` | Exact certificate common name, including `Developer ID Application: ` and the team ID in parentheses. Omit the hash and quotation marks from `security find-identity -v -p codesigning`. |
+| `APPLE_SIGNING_IDENTITY` | Exact certificate common name, including `Developer ID Application: ` and the team ID in parentheses. The runner requires exactly one valid match in the temporary keychain and signs by its fingerprint. Omit the hash and quotation marks from `security find-identity -v -p codesigning`. |
 | `APPLE_CERTIFICATE_PASSWORD` | Password chosen for this .p12 export. |
 | `APPLE_CERTIFICATE` | Single-line base64 of the .p12. On macOS use `base64 -i "/path/to/identity.p12" \| pbcopy` and paste directly into GitHub. |
 

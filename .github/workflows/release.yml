@@ -383,15 +383,48 @@ jobs:
           unset APPLE_CERTIFICATE APPLE_API_PRIVATE_KEY
           password=$(openssl rand -hex 32)
           security create-keychain -p "$password" "$kc"
+          # Make the job keychain discoverable while retaining the runner's certificate chain.
+          search_list=()
+          while IFS= read -r path; do
+            [[ -n "$path" && "$path" != "$kc" ]] && search_list+=("$path")
+          done < <(security list-keychains -d user | sed -E 's/^[[:space:]]*"//;s/"$//')
+          security list-keychains -d user -s "$kc" "${search_list[@]}"
           security set-keychain-settings -lut 10800 "$kc"
           security unlock-keychain -p "$password" "$kc"
           security import "$private/identity.p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           unset APPLE_CERTIFICATE_PASSWORD
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$kc" >/dev/null
           unset password
+          # Restrict selection to valid signing identities in this job's imported keychain.
+          # The configured name is a literal trust constraint, never a partial codesign selector.
+          resolve_identity() {
+            local listing line fingerprint='' count=0 valid=0
+            local pattern='^[[:space:]]*[0-9]+\)[[:space:]]+([[:xdigit:]]{40})[[:space:]]+"([^"]+)"[[:space:]]*$'
+            listing=$(security find-identity -v -p codesigning "$kc") || {
+              echo "::error::Cannot enumerate the temporary signing keychain" >&2
+              return 1
+            }
+            while IFS= read -r line; do
+              [[ "$line" =~ $pattern ]] || continue
+              valid=$((valid + 1))
+              [[ "${BASH_REMATCH[2]}" == "$APPLE_SIGNING_IDENTITY" ]] || continue
+              fingerprint=${BASH_REMATCH[1]}
+              count=$((count + 1))
+            done <<< "$listing"
+            if (( valid == 0 )); then
+              echo "::error::No valid signing identity. Check Developer ID validity, private key and intermediate certificate." >&2
+              return 1
+            elif (( count != 1 )); then
+              echo "::error::Expected one exact APPLE_SIGNING_IDENTITY match. Check the certificate common name and duplicate identities." >&2
+              return 1
+            fi
+            printf '%s\n' "$fingerprint"
+          }
+          signing_fingerprint=$(resolve_identity)
+          unset APPLE_SIGNING_IDENTITY
           app="$RUNNER_TEMP/image/plugable-chat.app"
           sign() {
-            codesign --force --timestamp --keychain "$kc" --sign "$APPLE_SIGNING_IDENTITY" "$@"
+            codesign --force --timestamp --keychain "$kc" --sign "$signing_fingerprint" "$@"
           }
           notarize() {
             xcrun notarytool submit "$1" --key "$private/AuthKey.p8" --key-id "$APPLE_API_KEY" \
