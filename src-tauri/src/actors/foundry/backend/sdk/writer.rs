@@ -12,6 +12,7 @@ use std::{
     process::Stdio,
     time::Duration,
 };
+use tokio::time::{timeout_at, Instant};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     sync::{mpsc::UnboundedSender, watch},
@@ -63,6 +64,31 @@ fn private_cache(source: &Path) -> Result<tempfile::TempDir> {
     Ok(dir)
 }
 
+// CUDA registration on a cold host can consume most of a generation window.
+// Only the first transition to generation gets a fresh budget. Ordinary tokens,
+// continuations and repeated stage messages must never extend it.
+const PHASE_LIMIT: Duration = Duration::from_secs(360);
+struct WriterDeadline {
+    until: Instant,
+    generating: bool,
+}
+
+impl WriterDeadline {
+    fn new(now: Instant) -> Self {
+        Self {
+            until: now + PHASE_LIMIT,
+            generating: false,
+        }
+    }
+
+    fn observe(&mut self, stage: &str, now: Instant) {
+        if !self.generating && stage == GENERATION_STAGE && now < self.until {
+            self.generating = true;
+            self.until = now + PHASE_LIMIT;
+        }
+    }
+}
+
 pub(super) async fn stream(
     source: &Path,
     library: Option<PathBuf>,
@@ -93,14 +119,19 @@ pub(super) async fn stream(
     let mut input = child.stdin.take().ok_or("missing input")?;
     let mut lines = BufReader::new(child.stdout.take().ok_or("missing output")?).lines();
     let mut stage = "starting worker";
+    let mut clock = WriterDeadline::new(Instant::now());
     let receive = async {
-        input.write_all(&serde_json::to_vec(&request)?).await?;
+        timeout_at(clock.until, input.write_all(&serde_json::to_vec(&request)?)).await??;
         drop(input);
-        while let Some(line) = lines.next_line().await? {
+        while let Some(line) = timeout_at(clock.until, lines.next_line()).await?? {
+            if Instant::now() >= clock.until {
+                return Err("writer phase expired".into());
+            }
             // Only allow known stages into diagnostics, never raw child output.
             if let Some(name) = line.strip_prefix("writer-stage:") {
                 if let Some(known) = STAGES.iter().find(|&&s| s == name) {
                     stage = *known;
+                    clock.observe(stage, Instant::now());
                 }
             }
             if let Some(frame) = line.strip_prefix(FRAME) {
@@ -116,7 +147,6 @@ pub(super) async fn stream(
     let result: Result<()> = tokio::select! {
         biased;
         _=crate::turn_failure::wait_until_true(cancel)=>Err("stopped".into()),
-        _=tokio::time::sleep(Duration::from_secs(360))=>Err("writer timed out".into()),
         value=receive=>value,
     };
     if result.is_err() {
@@ -130,7 +160,15 @@ pub(super) async fn stream(
         }
     };
     if result.is_err() || !status.success() {
-        crate::app_log::log("writer", &format!("Stopped during {stage}, exit {status}"));
+        let reason = if Instant::now() >= clock.until {
+            "deadline reached"
+        } else {
+            "stream stopped"
+        };
+        crate::app_log::log(
+            "writer",
+            &format!("Stopped during {stage}, {reason}, exit {status}"),
+        );
         return Err("writer failed".into());
     }
     result
@@ -140,13 +178,14 @@ pub fn requested() -> bool {
     std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new(SWITCH))
 }
 
+const GENERATION_STAGE: &str = "generation";
 const STAGES: [&str; 6] = [
     "engine setup",
     "GPU registration",
     "catalog lookup",
     "cache verification",
     "model load",
-    "generation",
+    GENERATION_STAGE,
 ];
 
 fn report(stage: usize) {
@@ -344,6 +383,32 @@ pub async fn run() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cold_gpu_registration_does_not_cut_off_an_active_story() {
+        let start = Instant::now();
+        let mut clock = WriterDeadline::new(start);
+        clock.observe(STAGES[1], start + Duration::from_secs(255));
+        assert_eq!(clock.until, start + PHASE_LIMIT);
+        let generation = start + Duration::from_secs(300);
+        clock.observe(STAGES[5], generation);
+        assert_eq!(clock.until, generation + PHASE_LIMIT);
+        assert!(start + Duration::from_secs(313 + 206) < clock.until);
+        clock.observe(STAGES[1], generation + Duration::from_secs(5));
+        clock.observe(STAGES[5], generation + Duration::from_secs(205));
+        assert_eq!(clock.until, generation + PHASE_LIMIT);
+    }
+
+    #[test]
+    fn expired_setup_cannot_be_revived_by_a_late_stage() {
+        let start = Instant::now();
+        let mut clock = WriterDeadline::new(start);
+        clock.observe("unknown", start + Duration::from_secs(5));
+        clock.observe(STAGES[5], start + PHASE_LIMIT);
+        assert!(!clock.generating);
+        assert_eq!(clock.until, start + PHASE_LIMIT);
+    }
+
     #[test]
     fn explicit_minimum_can_extend_a_short_answer_without_replaying_history() {
         let (minimum, brief) = section_prompt("Write at least 2,400 words about boats");
