@@ -698,7 +698,8 @@ pub async fn run_agentic_loop(
     let mut final_response = String::new();
     let writing = !mlx && !config.has_attachments && config.model_name.to_ascii_lowercase().contains("qwen3.5")
         && matches!(state_machine.current_state(), crate::agentic_state::AgenticState::Conversational)
-        && long_writing_request(&config.original_message);
+        && (long_writing_request(&config.original_message)
+            || bounded_prose_request(&config.original_message));
 
     // What a reply file (--reply-file) records about this turn
     let turn_started_at = std::time::Instant::now();
@@ -1732,6 +1733,24 @@ fn sample_answer(results: &[(ParsedToolCall, String, bool)]) -> Option<String> {
     }
 }
 
+// Foundry Qwen can spend its entire generation window reasoning about a word
+// budget, even on a short explanation. Use its non-thinking prose path only
+// for explicit composition requests. Counts in data and tool queries are inputs.
+fn bounded_prose_request(prompt: &str) -> bool {
+    use std::sync::LazyLock;
+    static REQUEST: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?i)^\s*(?:please\s+)?(?:explain|describe|summarize|summarise|write|draft|compose)\b",
+        ).unwrap()
+    });
+    static BUDGET: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?i)\b(?:(?:in|using|about|around|roughly|approximately|under|within|exactly|at most|at least|no more than)\s+[1-9]\d{1,3}\s+words\b|[1-9]\d{1,3}-word\s+(?:essay|explanation|overview|summary|description|article|story|draft|letter|speech|report)\b)",
+        ).unwrap()
+    });
+    REQUEST.is_match(prompt) && BUDGET.is_match(prompt)
+}
+
 fn long_writing_request(prompt: &str) -> bool {
     use std::sync::LazyLock;
     static PROSE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(
@@ -1789,6 +1808,27 @@ mod tests {
         result.2 = false;
         result.0.server = "external".into();
         assert!(sample_answer(&[result]).is_none());
+    }
+
+    #[test]
+    fn explicit_prose_budgets_use_direct_generation() {
+        for request in [
+            "Explain in about 250 words how navigation works.",
+            "Please describe the moon in 100 words.",
+            "Write a 300-word story.",
+            "Summarize the previous answer using 50 words.",
+        ] {
+            assert!(bounded_prose_request(request), "{request}");
+        }
+        for request in [
+            "Count 1500 words in this story",
+            "Reply with exactly one word: ready",
+            "Describe 250 database rows",
+            "Explain what a 500-word limit means",
+            "Search for reports in about 200 words",
+        ] {
+            assert!(!bounded_prose_request(request), "{request}");
+        }
     }
 
     #[test]

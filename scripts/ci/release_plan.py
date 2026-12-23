@@ -141,7 +141,7 @@ def relevant(path, suite, name):
     if path.startswith(("release-evidence/", "docs/")) or path in TOOLS:
         return False
     if path == WRITER:
-        return suite == "gpu_matrix" and name not in GPU
+        return suite == "gpu_matrix" and (name in (NETWORK, RECOVERY) or name not in GPU)
     if path.startswith("mac-mlx/") or path == "src-tauri/entitlements.plist":
         return suite == "mac"
     if path in (FAULTS, HELPERS, "scripts/ci/check-chat-store-integrity.mjs"):
@@ -194,11 +194,30 @@ def projection(commit, path, suite, name):
     return data
 
 
+def prose_input(oid, suite, name):
+    # Only this exact Qwen conversational routing change is isolated. MLX
+    # exits before the predicate, and installer/provisioning/crash scenarios
+    # do not ask for prose. Keep every other edit and all chat cases in scope.
+    unaffected = (suite in ("mac", "clean_host_cpu") or
+                  (suite == "windows" and name == "installer") or
+                  (suite == "gpu_matrix" and name in ("gpu-baseline", "crash-capture",
+                   "foundry-download-resume", "network-drop-mid-tool-call")))
+    if unaffected and oid == "100644 blob 61217c9f443f8977add86818b819a571cca23bd5":
+        return "100644 blob 9c517f1dc70c77c81638753a09180f4c5538b9b1"
+    return oid
+
+
 @lru_cache(None)
-def inputs(commit, suite, name, legacy=False):
+def inputs(commit, suite, name, policy=3):
     files = {}
     for path, oid in tree(commit).items():
-        if relevant(path, suite, name) or (legacy and path == WRITER and name == NETWORK):
+        # Policy 2 had no writing dependency for normal replies. Rebuild the
+        # original receipt first, then compare both revisions under current rules.
+        if policy == 2 and path == WRITER and name in (NETWORK, RECOVERY):
+            continue
+        if relevant(path, suite, name):
+            if path == "src-tauri/src/agentic_loop.rs":
+                oid = prose_input(oid, suite, name)
             if oid == CONTROL.get(path, [None])[0]:
                 oid = CONTROL[path][1]
             if path in (FAULTS, HELPERS):
@@ -237,6 +256,7 @@ def verify_report(suite, report):
 
 
 def validate(row, catalog):
+    require(row.get("policy", 1) in (1, 2, 3), "unknown receipt policy")
     suite = row["suite"]
     require(suite in catalog, "unknown suite")
     timestamp(row["run_at"])
@@ -256,13 +276,13 @@ def validate(row, catalog):
     require(results.keys() <= set(catalog[suite]), "unmapped scenario in " + suite)
     require(set(results) == row["inputs"].keys(), "incomplete scenario bindings")
     for name in results:
-        require(row["inputs"][name] == digest(canonical(inputs(row["commit"], suite, name, legacy="policy" not in row))), "invalid input fingerprint for " + name)
+        require(row["inputs"][name] == digest(canonical(inputs(row["commit"], suite, name, policy=row.get("policy", 1)))), "invalid input fingerprint for " + name)
     return results
 
 
 def record(folder, suite, commit, binary, environment, url, when, report):
     results = verify_report(suite, report)
-    row = dict(policy=2, suite=suite, commit=commit, binary_sha256=binary, environment=environment,
+    row = dict(policy=3, suite=suite, commit=commit, binary_sha256=binary, environment=environment,
                run_url=url, run_at=when, report=report,
                report_sha256=digest(report.encode() if isinstance(report, str) else canonical(report)),
                inputs={n:digest(canonical(inputs(commit, suite, n))) for n in results})

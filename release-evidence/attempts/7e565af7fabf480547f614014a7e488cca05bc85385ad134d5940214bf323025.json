@@ -1,0 +1,22 @@
+{
+  "binary_sha256": "42c1365db2478fcdc3c54a2ae7de49496734f011908009510f6fdbb39fb1b4c8",
+  "commit": "727e28bdf07815b4dc67eb3455185a9fd01d6d76",
+  "environment": {
+    "driver": "596.86",
+    "hardware": "g5.xlarge NVIDIA A10G",
+    "model": "qwen3.5-4b-cuda-gpu:4",
+    "os": "Windows Server 2025",
+    "runtime": "Foundry SDK 1.2.3 Core 1.2.4"
+  },
+  "inputs": {
+    "gpu-baseline": "d4f5d0028a88f2f4fb1de607831a4b864044b8d5f7a46a928a51d7e633024047",
+    "network-drop-mid-turn": "7bb2dcdaaaf17c0520110c61424cb0193b0905700a4c2ab06c94b8e2c0a8dba8",
+    "network-recovery-history": "f75f53d08a41bd72a4df07eb70ed117dacc851d037b566a1832e4b1f48e14e9f"
+  },
+  "policy": 2,
+  "report": "\ufeff<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<testsuites><testsuite name=\"clean-host\" tests=\"3\" failures=\"2\" skipped=\"0\" time=\"1531.6\">\r\n  <testcase classname=\"clean-host\" name=\"gpu-baseline\" time=\"381.3\">\r\n  </testcase>\r\n  <testcase classname=\"clean-host\" name=\"network-drop-mid-turn\" time=\"349.1\">\r\n    <failure message=\"prompt 0 ended &apos;error&apos; (engine_error: Foundry stopped generation before completing the answer. Try requesting a shorter response.), expected &apos;ok&apos;; missing lighthouse answer or visible internal output; unclean exit after network drop\">prompt 0 ended &apos;error&apos; (engine_error: Foundry stopped generation before completing the answer. Try requesting a shorter response.), expected &apos;ok&apos;; missing lighthouse answer or visible internal output; unclean exit after network drop</failure>\r\n  </testcase>\r\n  <testcase classname=\"clean-host\" name=\"network-recovery-history\" time=\"801.2\">\r\n    <failure message=\"scenario threw: - turn 0 ended &quot;error&quot; for a reason the test did not cause: engine_error: Foundry stopped generation before completing the answer. Try requesting a shorter response.\">scenario threw: - turn 0 ended &quot;error&quot; for a reason the test did not cause: engine_error: Foundry stopped generation before completing the answer. Try requesting a shorter response.</failure>\r\n  </testcase>\r\n</testsuite></testsuites>\r\n\r\n",
+  "report_sha256": "a05e09551efea97e0d749595e8a3829655bc8971efc588eb1f3452bbfcca4ddd",
+  "run_at": "2026-12-23T22:40:12Z",
+  "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51449432680",
+  "suite": "gpu_matrix"
+}

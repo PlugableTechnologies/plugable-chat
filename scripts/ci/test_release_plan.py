@@ -27,7 +27,7 @@ class Planner(unittest.TestCase):
         for suite, names in p.inventory().items():
             for name in names:
                 self.assertTrue(p.relevant("unknown/build", suite, name))
-                self.assertFalse(p.relevant(p.WRITER, suite, name))
+                self.assertEqual(p.relevant(p.WRITER, suite, name), name in (p.NETWORK, p.RECOVERY))
                 self.assertEqual(p.relevant("mac-mlx/Package.swift", suite, name), suite == "mac")
                 self.assertEqual(p.relevant("infra/aws-gpu/chicago-questions.json", suite, name),
                                  name.startswith("chicago-") or name in ("Chicago", "endurance"))
@@ -38,7 +38,12 @@ class Planner(unittest.TestCase):
         self.assertIn(p.RECOVERY, required)
         self.assertNotIn(p.QUALITY, required)
         self.assertTrue(p.relevant(p.WRITER, "gpu_matrix", p.QUALITY))
-        self.assertFalse(p.relevant(p.WRITER, "gpu_matrix", p.RECOVERY))
+        self.assertTrue(p.relevant(p.WRITER, "gpu_matrix", p.RECOVERY))
+        change = "100644 blob 61217c9f443f8977add86818b819a571cca23bd5"
+        self.assertEqual(p.prose_input(change, "gpu_matrix", p.NETWORK), change)
+        self.assertEqual(p.prose_input(change, "gpu_matrix", p.RECOVERY), change)
+        self.assertNotEqual(p.prose_input(change, "mac", "smoke"), change)
+        self.assertEqual(p.prose_input("unknown", "mac", "smoke"), "unknown")
 
     def test_partial_and_failure(self):
         suite = "gpu_matrix"
