@@ -15,6 +15,20 @@ function Check([string]$name, [bool]$ok, $detail = "") {
     if (-not $ok) { $script:failed++ }
     "{0}  {1} {2}" -f ($(if ($ok) { "PASS" } else { "FAIL" })), $name, $detail
 }
+$clock = @{ Deadline = 180; Percent = 0 }
+$marker = '[gpu] still registering providers after 180s (latest: CUDAExecutionProvider '
+Update-WriterDeadline $clock @('unrelated', ($marker + '0%')) 120
+Check 'no registration progress keeps the original timeout' ($clock.Deadline -eq 180)
+Update-WriterDeadline $clock @($marker + '73%, cancel requested: false)') 165
+Check 'advancing registration buys time for a cold writer' ($clock.Deadline -eq 345)
+Update-WriterDeadline $clock @(($marker + '73%'), ($marker + '60%'), ($marker + '101%')) 270
+Check 'stale or invalid progress cannot prolong a stall' ($clock.Deadline -eq 345)
+Update-WriterDeadline $clock @($marker + '80%') 345
+Check 'late progress cannot revive an expired wait' ($clock.Deadline -eq 345)
+Update-WriterDeadline $clock @($marker + '85%') 330
+Update-WriterDeadline $clock @($marker + '93%') 490
+Check 'progress cannot exceed the hard startup ceiling' ($clock.Deadline -eq 600)
+
 function Rec($phase, $status, $detail = "") { [pscustomobject]@{ ts = "t"; phase = $phase; status = $status; detail = $detail } }
 function WritePin($name, $sha) {
     $p = Join-Path $tmp $name

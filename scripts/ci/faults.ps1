@@ -941,9 +941,7 @@ Register "network-drop-mid-turn" "rc15 David: network drop while answering, then
     try {
         if (-not (Wait-Until -TimeoutSec 1200 -Condition { (Get-RunPhase $app) -eq "chatting" -or $app.Process.HasExited })) { return @{ Failures = @("the app never started answering the first prompt") } }
         if ($app.Process.HasExited) { return @{ Failures = @("the app exited before the drop, code $($app.Process.ExitCode)") } }
-        $streaming = Wait-Until -TimeoutSec 180 -Condition {
-            $app.Process.HasExited -or (Select-String -LiteralPath $app.Out -SimpleMatch 'First token received!' -Quiet)
-        }
+        $streaming = Wait-WriterToken $app
         if (-not $streaming -or $app.Process.HasExited -or (Read-ReplyRecords $app.ReplyFile).Count -gt 0) {
             return @{ Failures = @("could not interrupt an active first answer") }
         }

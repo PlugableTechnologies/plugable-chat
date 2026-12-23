@@ -125,6 +125,38 @@ function Wait-Until {
     return [bool](& $Condition)
 }
 
+# A fresh Foundry writer registers its own CUDA provider after the main process is ready.
+# Only increasing percentages buy more startup time, never repeated heartbeat messages.
+function Update-WriterDeadline($Clock, [string[]]$Lines, [int]$Elapsed) {
+    foreach ($line in $Lines) {
+        if ($line -match '\[gpu\] still registering providers after \d+s \(latest: CUDAExecutionProvider (\d+)%') {
+            $percent = [int]$Matches[1]
+            if ($percent -gt $Clock.Percent -and $percent -le 100 -and $Elapsed -lt $Clock.Deadline) {
+                $Clock.Percent = $percent
+                $Clock.Deadline = [Math]::Min(600, $Elapsed + 180)
+            }
+        }
+    }
+}
+
+function Wait-WriterToken($App) {
+    $log = Join-Path $App.Home 'config\logs\plugable-chat.log'
+    $offset = @(Get-Content -LiteralPath $log -ErrorAction SilentlyContinue).Count
+    $clock = @{ Deadline = 180; Percent = 0 }
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while ($timer.Elapsed.TotalSeconds -lt $clock.Deadline) {
+        if ($App.Process.HasExited) { return $false }
+        if (Select-String -LiteralPath $App.Out -SimpleMatch 'First token received!' -Quiet) { return $true }
+        $lines = @(Get-Content -LiteralPath $log -ErrorAction SilentlyContinue)
+        if ($lines.Count -gt $offset) {
+            Update-WriterDeadline $clock ($lines | Select-Object -Skip $offset) ([int][Math]::Floor($timer.Elapsed.TotalSeconds))
+            $offset = $lines.Count
+        }
+        Start-Sleep -Seconds 1
+    }
+    return $false
+}
+
 # --- hosts-file blocks ------------------------------------------------------------------------
 # Hugging Face serves large files from these two Xet hosts (cdn-lfs.huggingface.co is gone). Blocking only
 # them leaves huggingface.co (the file list, small files) reachable, which is the field failure: the list
