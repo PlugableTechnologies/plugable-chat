@@ -22,6 +22,12 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 IID="$1"; MODEL="$2"; BUCKET="$3"; shift 3
+if [ "${1:-}" = auto ]; then
+  selected=$(python3 "$HERE/../../scripts/ci/release_plan.py" plan --json | python3 -c 'import json,sys;print(" ".join(n[8:] for n in json.load(sys.stdin)["run"]["windows"] if n.startswith("chicago-")))')
+  if [ -z "$selected" ]; then echo "No Chicago work"; exit 0; fi
+  read -r -a names <<<"$selected"
+  set -- "${names[@]}"
+fi
 OUT="${OUT:-$HERE/ask-out}"; mkdir -p "$OUT"
 WAIT="${WAIT:-900}"
 # APP_DIR: where the app is installed (default C:\gpu\app; the MSI installs to C:\Program Files\plugable-chat)

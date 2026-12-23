@@ -11,9 +11,8 @@ token, client `.p12` and password stay with the user (ingested by brix-cli `inge
 ## Before you push a release tag
 All of these, in order; a tag starts the workflow and queues signing for review:
 1. `scripts/preflight.sh` and CI green on the exact commit (Linux and Windows).
-2. `clean-host.yml` green (CPU scenarios, free runners).
-3. **GPU box run green on the signed-to-be installer's commit** ([gpu-validation](../gpu-validation/SKILL.md)): always,
-   no exceptions; installer lifecycle, `gpu-baseline`, Chicago questions, screenshots read.
+2. Run `scripts/preflight.sh --plan` and complete the selected hosted, Mac and GPU checks. Respect the paid stop rules.
+3. Require `python3 scripts/ci/release_plan.py check --tag "$TAG"` to pass on the clean candidate. See [evidence policy](../../../docs/testing-ladder.md#selective-release-validation).
 4. Check `release-signing` environment protection (below): Required reviewers must be ON.
 5. Check the release notes and the download-page status labels still match the results in `docs/gpu-validation.md`.
 

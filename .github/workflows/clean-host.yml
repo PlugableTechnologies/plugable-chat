@@ -10,8 +10,8 @@ on:
   workflow_dispatch:
     inputs:
       scenarios:
-        description: "Comma-separated scenario names, or cpu / gpu / net / all (see scripts/ci/faults.ps1 -List)"
-        default: "cpu"
+        description: "auto for outstanding cases, comma-separated scenario names, or cpu / gpu / net / all (see scripts/ci/faults.ps1 -List)"
+        default: "auto"
       installer_release_tag:
         description: "Test the setup.exe from this GitHub release tag instead of the latest main CI build (e.g. v0.1.0-rc9)"
         default: ""
@@ -41,6 +41,10 @@ jobs:
     outputs:
       scenarios: ${{ steps.p.outputs.scenarios }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - id: p
         env:
           INPUT_SCENARIOS: ${{ inputs.scenarios }}
@@ -51,7 +55,10 @@ jobs:
           # (no interactive second user, no mitmproxy, no redistributable pin), so they only run
           # when named explicitly or on the AWS box.
           default='["baseline","sources-ui","readonly-nonadmin","offline-hosts-block","proxy-dead","driver-absent","kill-mid-download","low-disk","quarantined-dll","upgrade-over-old","nvidia-present-no-providers","egpu-thunderbolt-hint","egpu-late-arrival","engine-declined","embedding-first-run-contention","embedding-tls-reset-recovers","embedding-no-huggingface","version-visible","crash-capture","xet-hosts-blocked"]'
-          if [ -z "$INPUT_SCENARIOS" ] || [ "$INPUT_SCENARIOS" = "cpu" ]; then
+          if [ -z "$INPUT_SCENARIOS" ] || [ "$INPUT_SCENARIOS" = auto ]; then
+            python3 scripts/ci/release_plan.py plan --json > plan.json
+            echo "scenarios=$(jq -c .run.clean_host_cpu plan.json)" >> "$GITHUB_OUTPUT"
+          elif [ "$INPUT_SCENARIOS" = cpu ]; then
             echo "scenarios=$default" >> "$GITHUB_OUTPUT"
           else
             echo "scenarios=$(printf '%s' "$INPUT_SCENARIOS" | jq -Rc 'split(",") | map(gsub("^\\s+|\\s+$";""))')" >> "$GITHUB_OUTPUT"
@@ -60,6 +67,7 @@ jobs:
   matrix:
     name: ${{ matrix.scenario }}
     needs: plan
+    if: needs.plan.outputs.scenarios != '[]'
     runs-on: windows-latest
     timeout-minutes: 45
     strategy:
@@ -89,13 +97,14 @@ jobs:
           if ($env:INSTALLER_TAG) {
             gh release download $env:INSTALLER_TAG --repo $env:REPO --pattern "*-setup.exe" --dir installers
           } else {
-            $id = gh run list --repo $env:REPO --workflow ci.yml --branch main --status success --limit 1 --json databaseId --jq ".[0].databaseId"
+            $id = gh run list --repo $env:REPO --workflow ci.yml --branch main --commit $env:GITHUB_SHA --status success --limit 1 --json databaseId --jq ".[0].databaseId"
             if (-not $id) { throw "no successful CI run on main to take an installer from" }
             Write-Host "using the installer from CI run $id"
-            gh run download $id --repo $env:REPO --pattern "windows-unsigned-*" --dir installers
+            gh run download $id --repo $env:REPO --name "windows-unsigned-$env:GITHUB_SHA" --dir installers
           }
-          $setup = Get-ChildItem installers -Recurse -Filter *.exe | Where-Object { $_.Name -match "setup" } | Select-Object -First 1
-          if (-not $setup) { throw "no *setup*.exe found under installers/" }
+          $setup = Get-ChildItem installers -Recurse -Filter *.exe | Where-Object { $_.Name -match "setup" }
+          if (@($setup).Count -ne 1) { throw "expected exactly one installer" }
+          Write-Host "installer SHA256: $((Get-FileHash $setup.FullName).Hash)"
           "INSTALLER=$($setup.FullName)" >> $env:GITHUB_ENV
 
       - name: Fetch the older release for the upgrade scenario

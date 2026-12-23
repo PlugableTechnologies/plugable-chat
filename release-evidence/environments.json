@@ -1,0 +1,26 @@
+{
+  "clean_host_cpu": {
+    "installer": "CI debug",
+    "os": "windows-latest",
+    "upgrade": "v0.1.0-rc9"
+  },
+  "gpu_matrix": {
+    "driver": "596.86",
+    "hardware": "g5.xlarge NVIDIA A10G",
+    "model": "qwen3.5-4b-cuda-gpu:4",
+    "os": "Windows Server 2025",
+    "runtime": "Foundry SDK 1.2.3 Core 1.2.4"
+  },
+  "mac": {
+    "model": "mlx-qwen3.5-4b",
+    "os": "Darwin 27.4.0 arm64",
+    "runtime": "Swift MLX pinned Package.resolved"
+  },
+  "windows": {
+    "driver": "596.86",
+    "hardware": "g5.xlarge NVIDIA A10G",
+    "model": "qwen3.5-4b-cuda-gpu:4",
+    "os": "Windows Server 2025",
+    "runtime": "Foundry SDK 1.2.3 Core 1.2.4"
+  }
+}

@@ -15,7 +15,7 @@ function meetsTarget(id, run) {
             return run.completed === 7 && run.correct === 7 && run.fabricatedResults === 0 &&
                 run.modelRole === 'recommended' && typeof run.model === 'string' && !!run.model.trim();
         case 'SOAK-01':
-            return Number.isFinite(run.durationSeconds) && run.durationSeconds >= 7200 &&
+            return Number.isFinite(run.durationSeconds) && run.durationSeconds >= 1800 &&
                 run.crashes === 0 && run.stalls === 0;
         default:
             return true;

@@ -1,0 +1,22 @@
+{
+  "binary_sha256": "c719045551043db1198d587e5a915e7f90ee2573e85258a96db8262bbbaab853",
+  "commit": "be89972f70c4a42fb43a5f3cbd5e1f96857777e6",
+  "environment": {
+    "driver": "596.86",
+    "hardware": "g5.xlarge NVIDIA A10G",
+    "model": "qwen3.5-4b-cuda-gpu:4",
+    "os": "Windows Server 2025",
+    "runtime": "Foundry SDK 1.2.3 Core 1.2.4"
+  },
+  "inputs": {
+    "crash-capture": "d4f5d0028a88f2f4fb1de607831a4b864044b8d5f7a46a928a51d7e633024047",
+    "gpu-baseline": "d4f5d0028a88f2f4fb1de607831a4b864044b8d5f7a46a928a51d7e633024047",
+    "network-drop-mid-tool-call": "d4f5d0028a88f2f4fb1de607831a4b864044b8d5f7a46a928a51d7e633024047",
+    "network-drop-mid-turn": "f50e82cbba783bf6b297ba51a5bde4ff386ca3ba079d7a608dad18f4965f0e15"
+  },
+  "report": "<testsuite source_sha256=\"2ba1838653201c2aac377f1233abc11ecb4e23aaa5a31b71d4224656345d574a\"><testcase name=\"gpu-baseline\" /><testcase name=\"crash-capture\" /><testcase name=\"network-drop-mid-turn\"><failure message=\"engine_error: Long writing stopped\" /></testcase><testcase name=\"network-drop-mid-tool-call\" /></testsuite>",
+  "report_sha256": "1a431962bd75dbb31889d5ce13e21204f008ab504d965ac4971046ba5c4e4800",
+  "run_at": "2026-12-23T18:06:51Z",
+  "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51393305871",
+  "suite": "gpu_matrix"
+}

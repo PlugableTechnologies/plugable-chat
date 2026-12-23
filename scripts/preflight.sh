@@ -9,6 +9,7 @@
 # are used when installed and reported as skipped otherwise.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+if [ "${1:-}" = "--plan" ]; then exec python3 scripts/ci/release_plan.py plan; fi
 export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.94.1}"
 QUICK=0; [ "${1:-}" = "--quick" ] && QUICK=1
 
@@ -27,6 +28,8 @@ optional() { # optional <tool> <label> <command...>
 }
 
 # 1. Versions and dependencies that broke a Windows build only at its very last step.
+run "selective validation" python3 -B scripts/ci/test_release_plan.py
+run "release decisions" python3 scripts/ci/release_plan.py plan
 run "tauri crate and npm packages agree" node scripts/ci/check-tauri-versions.mjs
 run "version-check tests (LF and CRLF lockfiles)" node --test scripts/ci/check-tauri-versions.test.mjs
 run "release file naming (rc10 and rc11 must differ)" node --test scripts/ci/release-names.test.mjs

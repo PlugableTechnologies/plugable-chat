@@ -1,5 +1,7 @@
 # GPU validation: how it works and what we learned
 
+Start with [selective validation](testing-ladder.md#selective-release-validation). Run `scripts/preflight.sh --plan` before provisioning. The planner lists the remaining GPU matrix cases, installer lifecycle and Chicago screenshots separately. Use `auto` as the fourth argument to both `run-matrix.sh` and `ask.sh`. Install the verified build and prepare its model even if the lifecycle or baseline result carries forward. The existing cap, second-failure stop, hard shutdown and verified teardown still apply.
+
 Plugable Chat is tested on a real Windows machine with an NVIDIA GPU before any release is
 signed. The machine exists only for the length of a test run: it is created fresh from
 Amazon's stock Windows image and destroyed at the end. Nothing is kept on AWS between runs, so

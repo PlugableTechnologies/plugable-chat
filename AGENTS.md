@@ -92,7 +92,7 @@ release produces. When a release is cut, re-check the status labels in the downl
 
 ## GPU validation (for agents)
 
-**Always test Plugable Chat on a real NVIDIA GPU box before tagging a release.** Build and install testing run without a GPU
+**Require verified real NVIDIA results for every affected scenario before tagging.** Run `scripts/preflight.sh --plan` before allocating a host. Reuse only matching results under the [release policy](docs/testing-ladder.md#selective-release-validation). Build and install testing run without a GPU
 where possible (CI, `clean-host.yml`); the GPU box is the final gate before any `v*` tag. Never tag first and GPU-test
 afterwards.
 

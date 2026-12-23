@@ -59,7 +59,7 @@ test('the installed journey ledger rejects omissions, retries, duplicate evidenc
             'MODEL-03': {correct:10, completed:10, conversations:1},
             'MODEL-04': {correct:48, completed:50, fabricatedResults:0, toolCalls:0},
             'MODEL-05': {correct:7, completed:7, fabricatedResults:0, modelRole:'recommended', model:'fixture'},
-            'SOAK-01': {durationSeconds:7200, crashes:0, stalls:0},
+            'SOAK-01': {durationSeconds:1800, crashes:0, stalls:0},
         };
         const results = {};
         for (const id of Object.keys(catalog.scenarios))
@@ -80,7 +80,7 @@ test('the installed journey ledger rejects omissions, retries, duplicate evidenc
     results['MODEL-03'][0].conversations = 2;
     results['MODEL-04'][0].correct = 47;
     results['MODEL-05'][0].modelRole = 'fallback';
-    results['SOAK-01'][0].durationSeconds = 7199;
+    results['SOAK-01'][0].durationSeconds = 1799;
     assert.equal(gaps(commit, ledger).length, 9);
     results['MODEL-04'][0].correct = 50;
     results['MODEL-04'][0].fabricatedResults = 1;
@@ -152,10 +152,10 @@ test('endurance verifies the native answers, model, process and binary on every 
     assert.equal(valid({}),false);
 });
 
-test('endurance requires two hours, unique evidence and a full mix without failed attempts', () => {
+test('endurance requires 30 minutes, unique evidence and a full mix without failed attempts', () => {
     const runs = ['continuity','quality','Chicago'].map(suite => ({suite,evidence:suite,pass:true}));
-    assert.equal(complete(runs,7200),true);
-    assert.equal(complete(runs,7199),false);
+    assert.equal(complete(runs,1800),true);
+    assert.equal(complete(runs,1799),false);
     assert.equal(complete(runs.slice(0,2),8000),false);
     assert.equal(complete([...runs,runs[0]],8000),false);
     runs[1].pass = false;

@@ -3,6 +3,12 @@
 Pushing a version tag builds, signs and publishes plugable-chat. This page says what
 happens, who can approve it, and what to do when it breaks.
 
+## Retrying a platform
+
+Before tagging, require the [release evidence check](testing-ladder.md#selective-release-validation). For an unchanged tag and commit, use **Re-run failed jobs** on the same release run. Successful platforms keep their immutable artifact IDs. A missing or expired artifact requires rebuilding that platform. A changed workflow, build or signing input requires a newly reviewed build for the affected platform. Never transplant a signed package across tags or runs. The publish job takes the three exact IDs, checks the file names and checksums, verifies provenance against the release workflow, tag and commit and rechecks the Mac and Linux Sigstore bundles.
+
+Inspect the installed packages before the separate publication review. Verify Windows Authenticode and publisher, Mac Developer ID, notarization, stapling and launch on physical Apple Silicon. Keep Linux labeled preview. Record the run, attempt, artifact IDs, digests and signing identities with the release. A successful development journey cannot authorize publication.
+
 ## What a release does
 
 1. Push a tag from `main`: `v1.2.3`, or `v1.2.3-rc1` for a prerelease.

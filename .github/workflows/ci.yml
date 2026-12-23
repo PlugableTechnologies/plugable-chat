@@ -30,6 +30,22 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  validation-plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 -B scripts/ci/test_release_plan.py
+      - run: python3 scripts/ci/release_plan.py plan
+      - run: python3 scripts/ci/release_plan.py plan --json > decisions.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: validation-plan
+          path: decisions.json
+
   test-linux:
     name: Unit tests (Linux)
     runs-on: ubuntu-latest

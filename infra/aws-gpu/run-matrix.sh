@@ -20,7 +20,11 @@
 #   CPU box (bootstrap -SkipGpuDriver, INSTANCE_TYPE=m5.xlarge)  driver-absent, no-vcredist
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-IID="$1"; BUCKET="$2"; INSTALLER_URL="$3"; SCEN="${4:-gpu}"
+IID="$1"; BUCKET="$2"; INSTALLER_URL="$3"; SCEN="${4:-auto}"
+if [ "$SCEN" = auto ]; then
+  SCEN=$(python3 "$HERE/../../scripts/ci/release_plan.py" plan --json | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)["run"]["gpu_matrix"]))')
+  if [ -z "$SCEN" ]; then echo "No GPU matrix work"; exit 0; fi
+fi
 OUT="${OUT:-$HERE/matrix-out}"; mkdir -p "$OUT"
 WAIT="${WAIT:-3600}"
 SHA="$(cd "$HERE" && git rev-parse HEAD)"

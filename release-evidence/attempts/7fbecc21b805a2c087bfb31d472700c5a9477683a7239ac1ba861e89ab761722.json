@@ -1,0 +1,23 @@
+{
+  "binary_sha256": "2a23f867feca1a71199bfdefb7b81d82a86f84e1b2d683d437fb076ee881c9b7",
+  "commit": "787afa581b78bcd2cd749a64828fc667503d2a1c",
+  "environment": {
+    "driver": "596.86",
+    "hardware": "g5.xlarge NVIDIA A10G",
+    "model": "qwen3.5-4b-cuda-gpu:4",
+    "os": "Windows Server 2025",
+    "runtime": "Foundry SDK 1.2.3 Core 1.2.4"
+  },
+  "inputs": {
+    "crash-capture": "8ab53624a259e1860da19c830a1f4026ff7e5c3bf0f22a5b779a4baac349b3ab",
+    "foundry-download-resume": "8ab53624a259e1860da19c830a1f4026ff7e5c3bf0f22a5b779a4baac349b3ab",
+    "gpu-baseline": "8ab53624a259e1860da19c830a1f4026ff7e5c3bf0f22a5b779a4baac349b3ab",
+    "network-drop-mid-tool-call": "8ab53624a259e1860da19c830a1f4026ff7e5c3bf0f22a5b779a4baac349b3ab",
+    "network-drop-mid-turn": "cd632a2fa040c47c974d1273d381c7f4196cb1b512068d81051eb3e391c0faac"
+  },
+  "report": "<testsuite source_sha256=\"0bd56dc1664e50c6fa36974ee50a2d20173f3ac9b1c71f7d5724e5bf8fd78e07\"><testcase name=\"gpu-baseline\" /><testcase name=\"crash-capture\" /><testcase name=\"network-drop-mid-turn\" /><testcase name=\"network-drop-mid-tool-call\" /><testcase name=\"foundry-download-resume\" /></testsuite>",
+  "report_sha256": "d963c496b7ba850473fa38f17bc87ec031a3d411caeddf5dbff6a75b05a12253",
+  "run_at": "2026-12-22T09:35:24Z",
+  "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51012637289",
+  "suite": "gpu_matrix"
+}

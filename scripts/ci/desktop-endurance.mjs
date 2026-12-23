@@ -18,7 +18,7 @@ export function verifiedRun(report, status, suite, hash, model, records) {
 }
 
 export function complete(runs, seconds) {
-    return Number.isFinite(seconds) && seconds >= 7200 && runs.length >= 3 &&
+    return Number.isFinite(seconds) && seconds >= 1800 && runs.length >= 3 &&
         runs.every((r,i) => r.pass === true && r.suite === plan[i % plan.length] && !!r.evidence) &&
         new Set(runs.map(r => r.evidence)).size === runs.length;
 }

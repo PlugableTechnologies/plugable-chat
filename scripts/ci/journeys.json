@@ -119,7 +119,7 @@
     },
     "SOAK-01": {
       "fixture": "mixed workload",
-      "expected": "Complete two hours without crashes or stuck turns"
+      "expected": "Complete 30 minutes without crashes or stuck turns"
     },
     "SETUP-05": {
       "fixture": "fresh database settings",

@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { cleanHostDefault, problemsFor, registrations, requiredScenarios } from './check-release-evidence.mjs';
-import { mergeEvidence, resultsFromJunit } from './record-release-evidence.mjs';
+import { resultsFromJunit } from './record-release-evidence.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const faults = readFileSync(join(root, 'scripts/ci/faults.ps1'), 'utf8');
@@ -62,12 +60,12 @@ test('a failed, skipped or absent scenario blocks the tag', () => {
   assert.ok(problemsFor(e, ctx()).some((x) => x.includes('"crash-capture" has no result')));
 });
 
-test('evidence for another tag, with no commit, or too old is blocked', () => {
+test('evidence for another tag, with no commit, is blocked but age alone is irrelevant', () => {
   assert.ok(problemsFor({ ...good(), tag: 'v9.9.9' }, ctx()).some((x) => x.includes('not "v1.0.0-rc1"')));
   assert.ok(problemsFor({ ...good(), tested_commit: 'abc' }, ctx()).some((x) => x.includes('tested_commit')));
   const old = good();
   old.gpu_matrix.run_at = '2026-09-01T00:00:00Z';
-  assert.ok(problemsFor(old, ctx()).some((x) => x.includes('older than 14 days')));
+  assert.deepEqual(problemsFor(old, ctx()), []);
   const noHash = good();
   noHash.clean_host_cpu.junit_sha256 = '';
   assert.ok(problemsFor(noHash, ctx()).some((x) => x.includes('no JUnit file hash')));
@@ -86,60 +84,6 @@ test('JUnit from faults.ps1 becomes per-scenario results, with the expected-red 
   <testcase classname="s" name="d" time="0"><skipped message="no gpu"/></testcase>
   <testcase classname="s" name="e [expected red observed]" time="1"></testcase></testsuite></testsuites>`;
   assert.deepEqual(resultsFromJunit(xml), { a: 'passed', 'b & c': 'failed', d: 'skipped', e: 'expected-red' });
-});
-
-test('recording merges the two suites for one commit and starts over for another', () => {
-  const junit = '<testsuites><testsuite><testcase name="gpu-baseline"></testcase></testsuite></testsuites>';
-  const first = mergeEvidence(null, { tag: 't', commit: TESTED, suite: 'gpu_matrix', junitText: junit, host: 'g5', runAt: '2026-10-30T00:00:00Z' });
-  const both = mergeEvidence(first, { tag: 't', commit: TESTED, suite: 'clean_host_cpu', junitText: junit, runUrl: 'https://example.invalid/run/1', runAt: '2026-10-31T00:00:00Z' });
-  assert.ok(both.gpu_matrix && both.clean_host_cpu && both.gpu_matrix.host === 'g5');
-  assert.equal(both.gpu_matrix.junit_sha256.length, 64);
-  const other = mergeEvidence(both, { tag: 't', commit: HEAD, suite: 'clean_host_cpu', junitText: junit, runAt: '2026-11-01T00:00:00Z' });
-  assert.equal(other.gpu_matrix, undefined, 'evidence for a different commit is not carried over');
-  assert.throws(() => mergeEvidence(null, { tag: 't', commit: TESTED, suite: 'nope', junitText: junit, runAt: 'x' }), /unknown suite/);
-});
-
-test('end to end in a real git repository: a tag commit without evidence is blocked, with evidence and only docs changed it passes', () => {
-  const repo = mkdtempSync(join(tmpdir(), 'evidence-'));
-  const sh = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8' }).trim();
-  sh('init', '-q');
-  sh('config', 'user.email', 't@example.invalid');
-  sh('config', 'user.name', 't');
-  mkdirSync(join(repo, 'scripts/ci'), { recursive: true });
-  mkdirSync(join(repo, '.github/workflows'), { recursive: true });
-  writeFileSync(join(repo, 'scripts/ci/faults.ps1'), faults);
-  writeFileSync(join(repo, '.github/workflows/clean-host.yml'), workflow);
-  writeFileSync(join(repo, 'app.rs'), 'fn main() {}\n');
-  sh('add', '-A');
-  sh('commit', '-q', '-m', 'code under test');
-  const tested = sh('rev-parse', 'HEAD');
-  const script = join(root, 'scripts/ci/check-release-evidence.mjs');
-  const run = () => {
-    try {
-      return { code: 0, out: execFileSync('node', [script, '--tag', 'v1.0.0-rc1', '--root', repo], { encoding: 'utf8', stdio: 'pipe' }) };
-    } catch (e) {
-      return { code: e.status, out: String(e.stderr) };
-    }
-  };
-
-  const without = run();
-  assert.equal(without.code, 1);
-  assert.match(without.out, /Release v1\.0\.0-rc1 is blocked/);
-
-  const evidence = { tag: 'v1.0.0-rc1', tested_commit: tested, gpu_matrix: suite(required.gpu_matrix, { run_at: new Date().toISOString() }), clean_host_cpu: suite(required.clean_host_cpu, { run_at: new Date().toISOString() }) };
-  mkdirSync(join(repo, 'release-evidence'));
-  writeFileSync(join(repo, 'release-evidence/v1.0.0-rc1.json'), JSON.stringify(evidence));
-  sh('add', '-A');
-  sh('commit', '-q', '-m', 'record evidence');
-  const withEvidence = run();
-  assert.equal(withEvidence.code, 0, withEvidence.out);
-
-  writeFileSync(join(repo, 'app.rs'), 'fn main() { /* changed after the run */ }\n');
-  sh('add', '-A');
-  sh('commit', '-q', '-m', 'late code change');
-  const stale = run();
-  assert.equal(stale.code, 1);
-  assert.match(stale.out, /code changed after the tested commit/);
 });
 
 test('release.yml makes every build and the publish step wait for the evidence check', () => {

@@ -1,0 +1,61 @@
+{
+  "binary_sha256": "2a23f867feca1a71199bfdefb7b81d82a86f84e1b2d683d437fb076ee881c9b7",
+  "commit": "787afa581b78bcd2cd749a64828fc667503d2a1c",
+  "environment": {
+    "driver": "596.86",
+    "hardware": "g5.xlarge NVIDIA A10G",
+    "model": "qwen3.5-4b-cuda-gpu:4",
+    "os": "Windows Server 2025",
+    "runtime": "Foundry SDK 1.2.3 Core 1.2.4"
+  },
+  "inputs": {
+    "chicago-area": "cff76398594320d2ec8a7cf26e533fe44f3a7bd9e370f8714fb8bc52b83bb21f",
+    "chicago-arrests": "cff76398594320d2ec8a7cf26e533fe44f3a7bd9e370f8714fb8bc52b83bb21f",
+    "chicago-guns": "cff76398594320d2ec8a7cf26e533fe44f3a7bd9e370f8714fb8bc52b83bb21f",
+    "chicago-homicides": "cff76398594320d2ec8a7cf26e533fe44f3a7bd9e370f8714fb8bc52b83bb21f",
+    "chicago-month": "cff76398594320d2ec8a7cf26e533fe44f3a7bd9e370f8714fb8bc52b83bb21f",
+    "chicago-top-types": "cff76398594320d2ec8a7cf26e533fe44f3a7bd9e370f8714fb8bc52b83bb21f",
+    "chicago-total": "cff76398594320d2ec8a7cf26e533fe44f3a7bd9e370f8714fb8bc52b83bb21f"
+  },
+  "report": {
+    "chicago-area": {
+      "source_sha256": "bda19e41d2614c06bcd0fca2e2f5530eba57ea3d200f73d993d5c445561f00bf",
+      "status": "passed",
+      "visual_check": "matched reference"
+    },
+    "chicago-arrests": {
+      "source_sha256": "a00d7ebf90bdaf6c139a7673cc83fa4354807955619eec69835806dd330c12a7",
+      "status": "passed",
+      "visual_check": "matched reference"
+    },
+    "chicago-guns": {
+      "source_sha256": "7e5142d21daac6367458636878f6b9ce9ba2d40c4a311b81ef3ad62d0afa895e",
+      "status": "passed",
+      "visual_check": "matched reference"
+    },
+    "chicago-homicides": {
+      "source_sha256": "f3588567420f5c02410d51024aae97ff11cba3a9bb5afc26012bd385907d2c81",
+      "status": "passed",
+      "visual_check": "matched reference"
+    },
+    "chicago-month": {
+      "source_sha256": "550c991d26f1dd64faa422ac6fb8519a2751edf960c50796629e22a1dad116e7",
+      "status": "passed",
+      "visual_check": "matched reference"
+    },
+    "chicago-top-types": {
+      "source_sha256": "af513f34ebbe706326e763d989961b8583f80ef05205e4a09fdebed84f931f66",
+      "status": "passed",
+      "visual_check": "matched reference"
+    },
+    "chicago-total": {
+      "source_sha256": "26f87e622d90f9f720be08dea9934c7e63557a14d372cdbde96c761dc6f3670b",
+      "status": "passed",
+      "visual_check": "matched reference"
+    }
+  },
+  "report_sha256": "69b000cbf0b02b2e6c86e44b5c9538c33b078526939f3f80498d9b44d81d031c",
+  "run_at": "2026-12-22T11:13:35.841479+00:00",
+  "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51012637289",
+  "suite": "windows"
+}

@@ -151,9 +151,27 @@ From rc18 on, an escape is only recorded here, and only with a test that exists:
 
 Not covered by a test, so not in the table: the native crash itself (`onnxruntime_providers_webgpu.dll`, cause unproven; out of scope for these steps). Whether a real network drop on a Windows GPU host now ends the turn cleanly instead of crashing is only shown by the written-but-not-run scenarios above. The CLI download path used to treat a broken connection mid-stream as the end of the stream and report a half-downloaded model as finished; that is fixed in `model_gateway_actor.rs` but no test drives it (it needs the local `foundry` service).
 
-## Release gate (from rc19)
+## Selective release validation
 
-`release.yml` starts with `scripts/ci/check-release-evidence.mjs --tag <tag>`; every build and the publish job wait for it. It needs `release-evidence/<tag>.json` with a passing result for every scenario tagged `gpu` in `scripts/ci/faults.ps1` (the GPU matrix, run on the AWS box with `infra/aws-gpu/run-matrix.sh gpu`) and for every scenario in the default list of `.github/workflows/clean-host.yml` (the Windows fresh-host CPU set), for a commit that the tagged commit has not changed since except under `docs/` and `release-evidence/`, no older than 14 days. Record each run with `node scripts/ci/record-release-evidence.mjs --tag <tag> --commit <tested sha> --suite gpu_matrix|clean_host_cpu --junit <clean-host-junit.xml>`, then commit the file. The check proves the record is complete, fresh and matches the code; it cannot prove the run happened, so the evidence file is reviewed like any other change (add `/release-evidence/` to `.github/CODEOWNERS` to require a named reviewer).
+Run `scripts/preflight.sh --plan` for committed HEAD. CI uploads the same decisions as JSON. A plan describes work and never launches a machine. Run the normal preflight before pushing. Use the same rule for development, candidates and stable tags.
+
+1. Review `release-evidence/environments.json` against the intended hosts, model, runtime and driver. Change the target when any relevant input changes. Treat unverified environment details as missing evidence. The profiles are reviewed declarations and cannot detect an external change by themselves.
+2. Run the selected checks. Clean Host defaults to `auto` on the exact commit. Use `cpu` to diagnose the full hosted set. Run `bash scripts/ci/selected-mac.sh <packaged-executable>` on Apple Silicon. On an authorized GPU host use the [GPU guide](gpu-validation.md). The network case checks long writing, actual interruption, follow-up and saved chat together.
+3. Verify the CI run and archive digest, extract the exact installer and hash it. Register the tested full revision in `release-evidence/builds.json` with the CI and hosted run IDs, archive digest and tested binary hashes as applicable. For a Mac build also verify the local bundle against its native reports. Keep source reports in the testing archive. Never commit credentials, links containing tokens, transcripts or customer data.
+4. Record each partial attempt, including failures. Use clean JUnit from faults.ps1 for the two matrix suites. For native results use a JSON object keyed by scenario as in the [attempt ledger](../release-evidence/attempts), with source digest and verified counts. Pass the actual environment as JSON. Use the hosted run URL for hosted results and the source build CI URL for native and GPU results.
+
+```sh
+python3 scripts/ci/release_plan.py record --suite "$SUITE" --commit "$TESTED_SHA" \
+  --report "$REPORT" --environment "$OBSERVED_ENV_JSON" --binary-sha256 "$BINARY_SHA256" \
+  --run-url "$RUN_URL" --run-at "$ORIGINAL_UTC_TIMESTAMP"
+python3 scripts/ci/release_plan.py plan --json
+# After committing the reviewed evidence
+python3 scripts/ci/release_plan.py check --tag "$TAG"
+```
+
+Each immutable receipt retains the report and the tested input fingerprints. The gate reconstructs the catalog and input comparison from history. A failure requires a later verified pass. Missing, inconsistent or ambiguous proof blocks release. Only a matching GPU crash capture can cover a hosted crash-capture skip. Evidence has no age limit. Legacy tag summaries alone cannot satisfy the gate.
+
+Unknown shared paths invalidate all scenarios. The reviewed control-file pairs in `release_plan.py` cover only the initial orchestration migration and the runner settings actually used for RC3. New file contents require fresh analysis. Preserve old fingerprint rules when migrating policy. A fingerprint mismatch fails closed. Review the ledger and build bindings like source code. A digest alone cannot authenticate a self-reported test.
 
 ## Engine-health fault injection (rc16)
 

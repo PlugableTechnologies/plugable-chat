@@ -1,0 +1,23 @@
+{
+  "binary_sha256": "03a757f009eb6c45381ce6e81bb341a945803d8f286969e98a8b0f98b3ff497d",
+  "commit": "a18c7b21261810c7564a226a1f4d50b886138695",
+  "environment": {
+    "driver": "596.86",
+    "hardware": "g5.xlarge NVIDIA A10G",
+    "model": "qwen3.5-4b-cuda-gpu:4",
+    "os": "Windows Server 2025",
+    "runtime": "Foundry SDK 1.2.3 Core 1.2.4"
+  },
+  "inputs": {
+    "crash-capture": "d4f5d0028a88f2f4fb1de607831a4b864044b8d5f7a46a928a51d7e633024047",
+    "foundry-download-resume": "d4f5d0028a88f2f4fb1de607831a4b864044b8d5f7a46a928a51d7e633024047",
+    "gpu-baseline": "d4f5d0028a88f2f4fb1de607831a4b864044b8d5f7a46a928a51d7e633024047",
+    "network-drop-mid-tool-call": "d4f5d0028a88f2f4fb1de607831a4b864044b8d5f7a46a928a51d7e633024047",
+    "network-drop-mid-turn": "e81a5dc16b6f8d8c15df8886f567a32f9a11a04bd3a9bba049dbafdcb6b21cfd"
+  },
+  "report": "<testsuite source_sha256=\"bc0419897f11a797e12a53e94f15c09a81f5398c84746d8c7cd2fa8b6336713e\"><testcase name=\"gpu-baseline\" /><testcase name=\"crash-capture\" /><testcase name=\"network-drop-mid-turn\"><failure message=\"could not interrupt an active first answer\" /></testcase><testcase name=\"network-drop-mid-tool-call\" /><testcase name=\"foundry-download-resume\" /></testsuite>",
+  "report_sha256": "6b58cab990a972d835c11c02b660b1b11eba3b6465af96c2c77024f6f188852c",
+  "run_at": "2026-12-23T16:32:09Z",
+  "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51372457537",
+  "suite": "gpu_matrix"
+}

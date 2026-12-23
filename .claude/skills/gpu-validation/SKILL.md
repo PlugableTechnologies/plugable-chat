@@ -9,7 +9,7 @@ Full runbook and lesson list: `docs/gpu-validation.md`; timings and cost: `docs/
 when to use this rung: [test-ladder](../test-ladder/SKILL.md).
 
 ## Rules
-- **Always test Plugable Chat on a GPU box before a release is signed or tagged.** Plugable Chat is a GPU app: GPU
+- **Require real GPU evidence before signing or tagging.** Run `scripts/preflight.sh --plan` first. Follow [selective validation](../../../docs/testing-ladder.md#selective-release-validation) and the stop rules before allocating anything. Plugable Chat is a GPU app: GPU
   provider registration, CUDA/WebGPU model loading, model answers and the installed app on NVIDIA hardware are what users
   hit first, and no free runner can show them. The CPU-only checks (build, installer, `faults.ps1` clean-host matrix on
   `windows-latest`) are the cheap pre-filter, and install and build testing should run without a GPU wherever it can;
@@ -32,7 +32,7 @@ when to use this rung: [test-ladder](../test-ladder/SKILL.md).
    desktop (~4.5 to 6.5 min total). **Then run `extend.sh <id> 150` at once:** `bootstrap-box.ps1` arms a 90-minute guest
    deadline, and lifecycle + matrix + Chicago took about 70 minutes after provisioning for rc13.
 3. Deploy CI artifacts `windows-unsigned-<sha>` and `gpu-tests-<sha>` (presigned S3 or a short-lived GitHub artifact URL).
-4. `installer-lifecycle.ps1` (as SYSTEM via `ssm.sh`), then `run-matrix.sh` with `gpu-baseline,baseline,quarantined-dll,upgrade-over-old`
+4. Run the selected steps only. Use `auto` as the fourth argument to run-matrix.sh and ask.sh. The full diagnostic sequence is `installer-lifecycle.ps1` (as SYSTEM via `ssm.sh`), then `run-matrix.sh` with `gpu-baseline,baseline,quarantined-dll,upgrade-over-old`
    (`OLD_INSTALLER_URL` = the previous rc's setup.exe), then `APP_DIR='C:\Program Files\plugable-chat' OUT=./ask-out ./ask.sh <id>
    qwen3.5-4b-cuda-gpu:4 <bucket>` for the Chicago questions. Run the matrix before the questions (a cached model breaks
    `gpu-baseline`). `run-matrix.sh` exits 1 when `unzip` warns about backslashes in the results zip: the box's `matrix-exit=0`

@@ -1,0 +1,36 @@
+{
+  "binary_sha256": "2a23f867feca1a71199bfdefb7b81d82a86f84e1b2d683d437fb076ee881c9b7",
+  "commit": "787afa581b78bcd2cd749a64828fc667503d2a1c",
+  "environment": {
+    "installer": "CI debug",
+    "os": "windows-latest",
+    "upgrade": "v0.1.0-rc9"
+  },
+  "inputs": {
+    "baseline": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "crash-capture": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "driver-absent": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "egpu-late-arrival": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "egpu-thunderbolt-hint": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "embedding-first-run-contention": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "embedding-no-huggingface": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "embedding-tls-reset-recovers": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "engine-declined": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "kill-mid-download": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "low-disk": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "nvidia-present-no-providers": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "offline-hosts-block": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "proxy-dead": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "quarantined-dll": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "readonly-nonadmin": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "sources-ui": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "upgrade-over-old": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "version-visible": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56",
+    "xet-hosts-blocked": "586fefdf1dcddc8b86ddd3bebfe2f086f64edf2b22e5fd30e02b44448aac6a56"
+  },
+  "report": "<testsuites><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"78.1\">\n  <testcase classname=\"clean-host\" name=\"embedding-first-run-contention\" time=\"78.1\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"110.1\">\n  <testcase classname=\"clean-host\" name=\"nvidia-present-no-providers\" time=\"110.1\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"1\" time=\"109\">\n  <testcase classname=\"clean-host\" name=\"crash-capture\" time=\"109\">\n    <skipped message=\"WER LocalDumps produced no plugable-chat.exe minidump under C:\\Users\\runneradmin\\AppData\\Local\\CrashDumps within 90 s on this hosted runner (GITHUB_ACTIONS); the crash marker could not be verified here, run on the GPU box\" />\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"67.1\">\n  <testcase classname=\"clean-host\" name=\"engine-declined\" time=\"67.1\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"99.4\">\n  <testcase classname=\"clean-host\" name=\"driver-absent\" time=\"99.4\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"90.4\">\n  <testcase classname=\"clean-host\" name=\"embedding-no-huggingface\" time=\"90.4\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"58.7\">\n  <testcase classname=\"clean-host\" name=\"proxy-dead\" time=\"58.7\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"84.3\">\n  <testcase classname=\"clean-host\" name=\"egpu-thunderbolt-hint\" time=\"84.3\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"32.1\">\n  <testcase classname=\"clean-host\" name=\"sources-ui\" time=\"32.1\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"81.3\">\n  <testcase classname=\"clean-host\" name=\"kill-mid-download\" time=\"81.3\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"85.4\">\n  <testcase classname=\"clean-host\" name=\"upgrade-over-old\" time=\"85.4\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"19.1\">\n  <testcase classname=\"clean-host\" name=\"version-visible\" time=\"19.1\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"146.9\">\n  <testcase classname=\"clean-host\" name=\"embedding-tls-reset-recovers\" time=\"146.9\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"86.9\">\n  <testcase classname=\"clean-host\" name=\"baseline\" time=\"86.9\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"82.7\">\n  <testcase classname=\"clean-host\" name=\"readonly-nonadmin\" time=\"82.7\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"165.6\">\n  <testcase classname=\"clean-host\" name=\"xet-hosts-blocked\" time=\"165.6\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"135.4\">\n  <testcase classname=\"clean-host\" name=\"offline-hosts-block\" time=\"135.4\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"91.9\">\n  <testcase classname=\"clean-host\" name=\"low-disk\" time=\"91.9\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"60.1\">\n  <testcase classname=\"clean-host\" name=\"egpu-late-arrival\" time=\"60.1\">\n  </testcase>\n</testsuite><testsuite name=\"clean-host\" tests=\"1\" failures=\"0\" skipped=\"0\" time=\"31.2\">\n  <testcase classname=\"clean-host\" name=\"quarantined-dll\" time=\"31.2\">\n  </testcase>\n</testsuite></testsuites>",
+  "report_sha256": "78cb42d3626984106bd09c0694593f700eddb5b4d6102f6fd32f7199b692dd52",
+  "run_at": "2026-12-22T09:07:24Z",
+  "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51018226054",
+  "suite": "clean_host_cpu"
+}
