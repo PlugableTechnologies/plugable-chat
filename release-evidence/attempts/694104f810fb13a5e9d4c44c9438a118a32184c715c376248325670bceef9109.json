@@ -1,0 +1,76 @@
+{
+  "binary_sha256": "ce5f0f944718da1737d6fc793fe6bb3e2260b72dfd4016f93a158cefe0496e4a",
+  "commit": "96f8ecad99d424fcc45d55f80badb88857ad97d0",
+  "environment": {
+    "driver": "596.86",
+    "hardware": "g5.xlarge NVIDIA A10G",
+    "model": "qwen3.5-4b-cuda-gpu:4",
+    "os": "Windows Server 2025",
+    "runtime": "Foundry SDK 1.2.3 Core 1.2.4"
+  },
+  "inputs": {
+    "chicago-area": "fdbb7cdff5aa7f426f5ed7376405383879c79b073ca78038e8d7d2c8eb3ac45f",
+    "chicago-arrests": "fdbb7cdff5aa7f426f5ed7376405383879c79b073ca78038e8d7d2c8eb3ac45f",
+    "chicago-guns": "fdbb7cdff5aa7f426f5ed7376405383879c79b073ca78038e8d7d2c8eb3ac45f",
+    "chicago-homicides": "fdbb7cdff5aa7f426f5ed7376405383879c79b073ca78038e8d7d2c8eb3ac45f",
+    "chicago-month": "fdbb7cdff5aa7f426f5ed7376405383879c79b073ca78038e8d7d2c8eb3ac45f",
+    "chicago-top-types": "fdbb7cdff5aa7f426f5ed7376405383879c79b073ca78038e8d7d2c8eb3ac45f",
+    "chicago-total": "fdbb7cdff5aa7f426f5ed7376405383879c79b073ca78038e8d7d2c8eb3ac45f"
+  },
+  "policy": 3,
+  "report": {
+    "chicago-area": {
+      "note": "GPU provider files were read into the host disk cache at each launch. Waits do not represent cold starts.",
+      "source_sha256": "0680aa062fa1914d57caf4ed283ba54023b70afe708c62317834204646a7acb3",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 45
+    },
+    "chicago-arrests": {
+      "note": "GPU provider files were read into the host disk cache at each launch. Waits do not represent cold starts.",
+      "source_sha256": "66dc2df56ca1fe07960c7222f14825e94da6eb3622032dcf1993f90ec3cdef32",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 42
+    },
+    "chicago-guns": {
+      "note": "GPU provider files were read into the host disk cache at each launch. Waits do not represent cold starts.",
+      "source_sha256": "1e2e7dcb106b7d7718e3f60e844494f7df90f4ba8f05a62200e0862469c079dc",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 45
+    },
+    "chicago-homicides": {
+      "note": "GPU provider files were read into the host disk cache at each launch. Waits do not represent cold starts.",
+      "source_sha256": "a93b6217277b7508207752c5c923d0339b463af63943596fc78eccac980e5ea7",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 45
+    },
+    "chicago-month": {
+      "note": "GPU provider files were read into the host disk cache at each launch. Waits do not represent cold starts.",
+      "source_sha256": "e8ad028c951f266cef54e7f0f34b48432765c7e5d30a0301986eb9de72fe5683",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 45
+    },
+    "chicago-top-types": {
+      "note": "GPU provider files were read into the host disk cache at each launch. Waits do not represent cold starts.",
+      "source_sha256": "1b72fa3556cc801a738f0305b3398e1fd9e9c0065e917057c08fbf9698c6202a",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 45
+    },
+    "chicago-total": {
+      "note": "GPU provider files were read into the host disk cache at each launch. Waits do not represent cold starts.",
+      "source_sha256": "480c69ed627aaa127a2600c72dd2289cdf24984e0b1636a7df058a544cfb487c",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 48
+    }
+  },
+  "report_sha256": "aaf8683e24e73f0151a91af745201be77bca9d4a1319d3585519e6b341f42b00",
+  "run_at": "2026-12-24T15:22:00Z",
+  "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51461531471",
+  "suite": "windows"
+}

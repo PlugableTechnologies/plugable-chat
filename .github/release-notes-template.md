@@ -25,6 +25,12 @@ Windows may omit the release candidate suffix in Installed apps. Check the title
 
 **How to use the app:** see the [user guide](https://github.com/PlugableTechnologies/plugable-chat/blob/main/docs/user-guide.md).
 
+## Known limitations
+
+- **Windows can take several minutes to start.** At each launch the AI engine re-checks about 2.4 GB of graphics files. On our test machine's slow disk this took up to 8 minutes. We have not measured it on consumer PCs.
+- **Very long answers may stop early.** If that happens, ask for a shorter section.
+- **Linux is a preview** and has not been run-tested.
+
 ## What changed
 
 This 1.0 release candidate updates the Markdown parser to address [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84). It also includes improvements to long replies during network interruptions on Windows and lower peak GPU memory use on Apple Silicon. Local answers can still take several minutes on Windows.

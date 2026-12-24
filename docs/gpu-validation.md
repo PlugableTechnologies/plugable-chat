@@ -14,6 +14,12 @@ On a fresh host with no cached model, include gpu-baseline to provision the mode
 
 Run long-form-quality separately with networking available and a separate output directory. Record the word count or error in the ledger. This advisory test never clears or blocks either network case. A real crash or data loss still requires independent defect review.
 
+## Slow GPU registration is a slow disk read
+
+If the log repeats `CUDAExecutionProvider 0%` for minutes with the provider files already installed, Foundry Core is re-reading about 2.4 GB in very small reads. On December 24, 2026 an A10G host read them at about 6 MB/s. A sequential read of the same folder took 12.2 seconds and registration finished about 5 seconds later. A launch soon after the files were written took 9 seconds because they were still in memory. This explains the earlier range of 10 to 681 seconds better than a network wait. The writing worker now reads its files ahead. The main app does not yet.
+
+The ffmpeg link in `bootstrap-box.ps1` returned 404 on December 24, 2026. The script skips that step when `C:\gpu\ffmpeg.exe` exists. Place a hash-verified copy there first. Repair the link after RC3.
+
 ## The pieces
 
 | Piece | What it does | Cost |
