@@ -7,7 +7,7 @@ use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
@@ -20,6 +20,7 @@ use tokio::{
 
 const SWITCH: &str = "--internal-foundry-writer";
 const FRAME: &str = "plugable-writer:";
+const APP_NAME: &str = "plugable-writing";
 pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 #[derive(Serialize, Deserialize)]
@@ -196,6 +197,33 @@ fn needs_registration(variant: &str) -> bool {
     variant.to_ascii_lowercase().contains("-gpu")
 }
 
+// Core re-verifies about 2.4 GB of cached CUDA files with very small reads. Once
+// the model has pushed them out of the disk cache that took over 180 seconds on
+// a network disk (12 seconds sequentially), which can use up the setup window.
+// Best effort: Core still verifies, downloads and reports errors itself.
+fn preload_files(dir: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut buffer = vec![0; 4 * 1024 * 1024];
+    let mut total = 0;
+    for entry in entries.flatten() {
+        // file_type does not follow links, so a junction cannot cause a cycle.
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => total += preload_files(&entry.path()),
+            Ok(kind) if kind.is_file() => {
+                if let Ok(mut file) = fs::File::open(entry.path()) {
+                    while let Ok(read @ 1..) = file.read(&mut buffer) {
+                        total += read as u64;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    total
+}
+
 // Leave room for complex prose within Foundry's single-request deadline.
 // The original lower bound is still enforced across all sections.
 const SECTION_TOKENS: u32 = 3000;
@@ -265,7 +293,7 @@ fn extension(prose: &str, next: &str) -> Result<String> {
 pub async fn run() -> Result<()> {
     let request: Request = serde_json::from_reader(io::stdin().lock())?;
     report(0);
-    let mut config = FoundryLocalConfig::new("plugable-writing")
+    let mut config = FoundryLocalConfig::new(APP_NAME)
         .model_cache_dir(request.cache.to_string_lossy().into_owned())
         .log_level(LogLevel::Fatal);
     if let Some(dir) = request.library {
@@ -276,6 +304,9 @@ pub async fn run() -> Result<()> {
     // Match the main app's registration order before querying the GPU catalog.
     if needs_registration(&request.variant) {
         report(1);
+        if let Some(home) = dirs::home_dir() {
+            preload_files(&home.join(format!(".{APP_NAME}")).join("ep"));
+        }
         let missing: Vec<_> = manager
             .discover_eps()?
             .into_iter()
@@ -453,6 +484,24 @@ mod tests {
         assert!(needs_registration("qwen3.5-4b-cuda-gpu:4"));
         assert!(needs_registration("qwen3.5-4b-generic-gpu:4"));
         assert!(!needs_registration("qwen3.5-4b-generic-cpu:3"));
+    }
+
+    #[test]
+    fn cached_gpu_files_are_read_ahead_in_full_before_registration() {
+        let root = tempfile::tempdir().unwrap();
+        assert_eq!(preload_files(&root.path().join("missing")), 0);
+        let nested = root.path().join("cuda-ep/bin");
+        fs::create_dir_all(&nested).unwrap();
+        fs::File::create(nested.join("provider.dll"))
+            .unwrap()
+            .set_len(9 * 1024 * 1024 + 7)
+            .unwrap();
+        fs::write(root.path().join("version.json"), "{}").unwrap();
+        assert_eq!(preload_files(root.path()), 9 * 1024 * 1024 + 7 + 2);
+        let source = include_str!("writer.rs");
+        let preload = source.find("preload_files(&home").unwrap();
+        assert!(source.find("report(1);").unwrap() < preload);
+        assert!(preload < source.find("run_ladder(").unwrap());
     }
 
     #[test]

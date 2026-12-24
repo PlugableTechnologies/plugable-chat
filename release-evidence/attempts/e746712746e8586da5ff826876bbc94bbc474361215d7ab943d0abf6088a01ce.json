@@ -1,0 +1,22 @@
+{
+  "binary_sha256": "ce5f0f944718da1737d6fc793fe6bb3e2260b72dfd4016f93a158cefe0496e4a",
+  "commit": "96f8ecad99d424fcc45d55f80badb88857ad97d0",
+  "environment": {
+    "driver": "596.86",
+    "hardware": "g5.xlarge NVIDIA A10G",
+    "model": "qwen3.5-4b-cuda-gpu:4",
+    "os": "Windows Server 2025",
+    "runtime": "Foundry SDK 1.2.3 Core 1.2.4"
+  },
+  "inputs": {
+    "gpu-baseline": "d4f5d0028a88f2f4fb1de607831a4b864044b8d5f7a46a928a51d7e633024047",
+    "network-drop-mid-turn": "623c1772d69993737b5b1b921bd6ba4ae30e43297c3e82f28e45d1fbbfe4b2f1",
+    "network-recovery-history": "32ee843f37d87530433896f54ee410fb6b8c8323023d97314bbbddcfb5a9d7dd"
+  },
+  "policy": 3,
+  "report": "\ufeff<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<testsuites><testsuite name=\"clean-host\" tests=\"3\" failures=\"1\" skipped=\"0\" time=\"1050.8\">\r\n  <testcase classname=\"clean-host\" name=\"gpu-baseline\" time=\"155.3\">\r\n  </testcase>\r\n  <testcase classname=\"clean-host\" name=\"network-drop-mid-turn\" time=\"150.3\">\r\n  </testcase>\r\n  <testcase classname=\"clean-host\" name=\"network-recovery-history\" time=\"745.2\">\r\n    <failure message=\"scenario threw: no streaming token before interruption\">scenario threw: no streaming token before interruption</failure>\r\n  </testcase>\r\n</testsuite></testsuites>\r\n\r\n",
+  "report_sha256": "fd4ad5e378fb26270ce7ae366ec1c0dade0849722c6f8029cd794aaa8b867eed",
+  "run_at": "2026-12-24T14:53:23Z",
+  "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51461531471",
+  "suite": "gpu_matrix"
+}
