@@ -1,5 +1,5 @@
 {
-  "commit": "6f35f003054d2c4bdd532ed3c1b7b5c6c8d05658",
+  "commit": "d72f504f0a42df28f64a2a94154e8791949bc647",
   "policy_sha256": "1beb1fbcfebdbf1570c7d19725def36e43aeaab78e249fe5bad27479b01267fd",
   "scenarios": {
     "clean_host_cpu/baseline": {
@@ -204,11 +204,11 @@
     "gpu_matrix/gpu-baseline": {
       "decision": "reuse",
       "reason": "verified matching inputs",
-      "evidence": "7e565af7fabf480547f614014a7e488cca05bc85385ad134d5940214bf323025.json",
-      "tested_commit": "727e28bdf07815b4dc67eb3455185a9fd01d6d76",
-      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51449432680",
-      "run_at": "2026-12-23T22:40:12Z",
-      "binary_sha256": "42c1365db2478fcdc3c54a2ae7de49496734f011908009510f6fdbb39fb1b4c8"
+      "evidence": "91c2765ed061af80164085c5405636dd8a2688c2f30fc9e9f1d237cb9cc7b1db.json",
+      "tested_commit": "8da85c2fde098f863e74f54f30b7fcc7cfd16eef",
+      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51614391778",
+      "run_at": "2026-12-24T16:32:51Z",
+      "binary_sha256": "9c1f6402b11703af09ada1bae0b6b3824e6ea790a5cd4c02d66ba2a0b1b50b49"
     },
     "gpu_matrix/network-drop-mid-tool-call": {
       "decision": "reuse",
@@ -220,22 +220,22 @@
       "binary_sha256": "c719045551043db1198d587e5a915e7f90ee2573e85258a96db8262bbbaab853"
     },
     "gpu_matrix/network-drop-mid-turn": {
-      "decision": "blocked",
-      "reason": "failed requires a verified pass",
-      "evidence": "7e565af7fabf480547f614014a7e488cca05bc85385ad134d5940214bf323025.json",
-      "tested_commit": "727e28bdf07815b4dc67eb3455185a9fd01d6d76",
-      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51449432680",
-      "run_at": "2026-12-23T22:40:12Z",
-      "binary_sha256": "42c1365db2478fcdc3c54a2ae7de49496734f011908009510f6fdbb39fb1b4c8"
+      "decision": "reuse",
+      "reason": "verified matching inputs",
+      "evidence": "91c2765ed061af80164085c5405636dd8a2688c2f30fc9e9f1d237cb9cc7b1db.json",
+      "tested_commit": "8da85c2fde098f863e74f54f30b7fcc7cfd16eef",
+      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51614391778",
+      "run_at": "2026-12-24T16:32:51Z",
+      "binary_sha256": "9c1f6402b11703af09ada1bae0b6b3824e6ea790a5cd4c02d66ba2a0b1b50b49"
     },
     "gpu_matrix/network-recovery-history": {
-      "decision": "blocked",
-      "reason": "failed requires a verified pass",
-      "evidence": "7e565af7fabf480547f614014a7e488cca05bc85385ad134d5940214bf323025.json",
-      "tested_commit": "727e28bdf07815b4dc67eb3455185a9fd01d6d76",
-      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51449432680",
-      "run_at": "2026-12-23T22:40:12Z",
-      "binary_sha256": "42c1365db2478fcdc3c54a2ae7de49496734f011908009510f6fdbb39fb1b4c8"
+      "decision": "reuse",
+      "reason": "verified matching inputs",
+      "evidence": "91c2765ed061af80164085c5405636dd8a2688c2f30fc9e9f1d237cb9cc7b1db.json",
+      "tested_commit": "8da85c2fde098f863e74f54f30b7fcc7cfd16eef",
+      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51614391778",
+      "run_at": "2026-12-24T16:32:51Z",
+      "binary_sha256": "9c1f6402b11703af09ada1bae0b6b3824e6ea790a5cd4c02d66ba2a0b1b50b49"
     },
     "windows/installer": {
       "decision": "reuse",
@@ -247,67 +247,67 @@
       "binary_sha256": "c719045551043db1198d587e5a915e7f90ee2573e85258a96db8262bbbaab853"
     },
     "windows/chicago-total": {
-      "decision": "rerun",
-      "reason": "changed: package-lock.json, package.json, src-tauri/src/agentic_loop.rs",
-      "evidence": "3ea6c8781fc92bc3b1951feba4caff5b80eb24f11d69230f7e8717666f163cee.json",
-      "tested_commit": "787afa581b78bcd2cd749a64828fc667503d2a1c",
-      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51012637289",
-      "run_at": "2026-12-22T11:13:35.841479+00:00",
-      "binary_sha256": "2a23f867feca1a71199bfdefb7b81d82a86f84e1b2d683d437fb076ee881c9b7"
+      "decision": "reuse",
+      "reason": "verified matching inputs",
+      "evidence": "694104f810fb13a5e9d4c44c9438a118a32184c715c376248325670bceef9109.json",
+      "tested_commit": "96f8ecad99d424fcc45d55f80badb88857ad97d0",
+      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51461531471",
+      "run_at": "2026-12-24T15:22:00Z",
+      "binary_sha256": "ce5f0f944718da1737d6fc793fe6bb3e2260b72dfd4016f93a158cefe0496e4a"
     },
     "windows/chicago-top-types": {
-      "decision": "rerun",
-      "reason": "changed: package-lock.json, package.json, src-tauri/src/agentic_loop.rs",
-      "evidence": "3ea6c8781fc92bc3b1951feba4caff5b80eb24f11d69230f7e8717666f163cee.json",
-      "tested_commit": "787afa581b78bcd2cd749a64828fc667503d2a1c",
-      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51012637289",
-      "run_at": "2026-12-22T11:13:35.841479+00:00",
-      "binary_sha256": "2a23f867feca1a71199bfdefb7b81d82a86f84e1b2d683d437fb076ee881c9b7"
+      "decision": "reuse",
+      "reason": "verified matching inputs",
+      "evidence": "694104f810fb13a5e9d4c44c9438a118a32184c715c376248325670bceef9109.json",
+      "tested_commit": "96f8ecad99d424fcc45d55f80badb88857ad97d0",
+      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51461531471",
+      "run_at": "2026-12-24T15:22:00Z",
+      "binary_sha256": "ce5f0f944718da1737d6fc793fe6bb3e2260b72dfd4016f93a158cefe0496e4a"
     },
     "windows/chicago-arrests": {
-      "decision": "rerun",
-      "reason": "changed: package-lock.json, package.json, src-tauri/src/agentic_loop.rs",
-      "evidence": "3ea6c8781fc92bc3b1951feba4caff5b80eb24f11d69230f7e8717666f163cee.json",
-      "tested_commit": "787afa581b78bcd2cd749a64828fc667503d2a1c",
-      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51012637289",
-      "run_at": "2026-12-22T11:13:35.841479+00:00",
-      "binary_sha256": "2a23f867feca1a71199bfdefb7b81d82a86f84e1b2d683d437fb076ee881c9b7"
+      "decision": "reuse",
+      "reason": "verified matching inputs",
+      "evidence": "694104f810fb13a5e9d4c44c9438a118a32184c715c376248325670bceef9109.json",
+      "tested_commit": "96f8ecad99d424fcc45d55f80badb88857ad97d0",
+      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51461531471",
+      "run_at": "2026-12-24T15:22:00Z",
+      "binary_sha256": "ce5f0f944718da1737d6fc793fe6bb3e2260b72dfd4016f93a158cefe0496e4a"
     },
     "windows/chicago-area": {
-      "decision": "rerun",
-      "reason": "changed: package-lock.json, package.json, src-tauri/src/agentic_loop.rs",
-      "evidence": "3ea6c8781fc92bc3b1951feba4caff5b80eb24f11d69230f7e8717666f163cee.json",
-      "tested_commit": "787afa581b78bcd2cd749a64828fc667503d2a1c",
-      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51012637289",
-      "run_at": "2026-12-22T11:13:35.841479+00:00",
-      "binary_sha256": "2a23f867feca1a71199bfdefb7b81d82a86f84e1b2d683d437fb076ee881c9b7"
+      "decision": "reuse",
+      "reason": "verified matching inputs",
+      "evidence": "694104f810fb13a5e9d4c44c9438a118a32184c715c376248325670bceef9109.json",
+      "tested_commit": "96f8ecad99d424fcc45d55f80badb88857ad97d0",
+      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51461531471",
+      "run_at": "2026-12-24T15:22:00Z",
+      "binary_sha256": "ce5f0f944718da1737d6fc793fe6bb3e2260b72dfd4016f93a158cefe0496e4a"
     },
     "windows/chicago-homicides": {
-      "decision": "rerun",
-      "reason": "changed: package-lock.json, package.json, src-tauri/src/agentic_loop.rs",
-      "evidence": "3ea6c8781fc92bc3b1951feba4caff5b80eb24f11d69230f7e8717666f163cee.json",
-      "tested_commit": "787afa581b78bcd2cd749a64828fc667503d2a1c",
-      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51012637289",
-      "run_at": "2026-12-22T11:13:35.841479+00:00",
-      "binary_sha256": "2a23f867feca1a71199bfdefb7b81d82a86f84e1b2d683d437fb076ee881c9b7"
+      "decision": "reuse",
+      "reason": "verified matching inputs",
+      "evidence": "694104f810fb13a5e9d4c44c9438a118a32184c715c376248325670bceef9109.json",
+      "tested_commit": "96f8ecad99d424fcc45d55f80badb88857ad97d0",
+      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51461531471",
+      "run_at": "2026-12-24T15:22:00Z",
+      "binary_sha256": "ce5f0f944718da1737d6fc793fe6bb3e2260b72dfd4016f93a158cefe0496e4a"
     },
     "windows/chicago-guns": {
-      "decision": "rerun",
-      "reason": "changed: package-lock.json, package.json, src-tauri/src/agentic_loop.rs",
-      "evidence": "3ea6c8781fc92bc3b1951feba4caff5b80eb24f11d69230f7e8717666f163cee.json",
-      "tested_commit": "787afa581b78bcd2cd749a64828fc667503d2a1c",
-      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51012637289",
-      "run_at": "2026-12-22T11:13:35.841479+00:00",
-      "binary_sha256": "2a23f867feca1a71199bfdefb7b81d82a86f84e1b2d683d437fb076ee881c9b7"
+      "decision": "reuse",
+      "reason": "verified matching inputs",
+      "evidence": "694104f810fb13a5e9d4c44c9438a118a32184c715c376248325670bceef9109.json",
+      "tested_commit": "96f8ecad99d424fcc45d55f80badb88857ad97d0",
+      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51461531471",
+      "run_at": "2026-12-24T15:22:00Z",
+      "binary_sha256": "ce5f0f944718da1737d6fc793fe6bb3e2260b72dfd4016f93a158cefe0496e4a"
     },
     "windows/chicago-month": {
-      "decision": "rerun",
-      "reason": "changed: package-lock.json, package.json, src-tauri/src/agentic_loop.rs",
-      "evidence": "3ea6c8781fc92bc3b1951feba4caff5b80eb24f11d69230f7e8717666f163cee.json",
-      "tested_commit": "787afa581b78bcd2cd749a64828fc667503d2a1c",
-      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51012637289",
-      "run_at": "2026-12-22T11:13:35.841479+00:00",
-      "binary_sha256": "2a23f867feca1a71199bfdefb7b81d82a86f84e1b2d683d437fb076ee881c9b7"
+      "decision": "reuse",
+      "reason": "verified matching inputs",
+      "evidence": "694104f810fb13a5e9d4c44c9438a118a32184c715c376248325670bceef9109.json",
+      "tested_commit": "96f8ecad99d424fcc45d55f80badb88857ad97d0",
+      "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51461531471",
+      "run_at": "2026-12-24T15:22:00Z",
+      "binary_sha256": "ce5f0f944718da1737d6fc793fe6bb3e2260b72dfd4016f93a158cefe0496e4a"
     },
     "mac/smoke": {
       "decision": "reuse",
@@ -366,19 +366,8 @@
   },
   "run": {
     "clean_host_cpu": [],
-    "gpu_matrix": [
-      "network-drop-mid-turn",
-      "network-recovery-history"
-    ],
-    "windows": [
-      "chicago-total",
-      "chicago-top-types",
-      "chicago-arrests",
-      "chicago-area",
-      "chicago-homicides",
-      "chicago-guns",
-      "chicago-month"
-    ],
+    "gpu_matrix": [],
+    "windows": [],
     "mac": []
   },
   "distribution": {
@@ -399,9 +388,9 @@
     {
       "name": "long-form-quality",
       "blocking": false,
-      "writer": "100644 blob 955a7657c406178e6188790479305408a2ecab4e"
+      "writer": "100644 blob 35c610fdd5d83b5ba23d0f58ede88b2892fd85bb"
     }
   ],
-  "paid": true,
-  "ready": false
+  "paid": false,
+  "ready": true
 }

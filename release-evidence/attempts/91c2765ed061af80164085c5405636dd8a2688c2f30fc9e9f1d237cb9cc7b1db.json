@@ -1,0 +1,22 @@
+{
+  "binary_sha256": "9c1f6402b11703af09ada1bae0b6b3824e6ea790a5cd4c02d66ba2a0b1b50b49",
+  "commit": "8da85c2fde098f863e74f54f30b7fcc7cfd16eef",
+  "environment": {
+    "driver": "596.86",
+    "hardware": "g5.xlarge NVIDIA A10G",
+    "model": "qwen3.5-4b-cuda-gpu:4",
+    "os": "Windows Server 2025",
+    "runtime": "Foundry SDK 1.2.3 Core 1.2.4"
+  },
+  "inputs": {
+    "gpu-baseline": "d4f5d0028a88f2f4fb1de607831a4b864044b8d5f7a46a928a51d7e633024047",
+    "network-drop-mid-turn": "acb810be0ce5b30ac590e12cb8c1188b0f9a1e7e52a24a5b8bf262d6a9dfae51",
+    "network-recovery-history": "5c1c1e168348ccb626f082fb8d2e50cc1a03304279e76928c4221b2e8202bf13"
+  },
+  "policy": 3,
+  "report": "\ufeff<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<testsuites><testsuite name=\"clean-host\" tests=\"3\" failures=\"0\" skipped=\"0\" time=\"1056.8\">\r\n  <testcase classname=\"clean-host\" name=\"gpu-baseline\" time=\"237\">\r\n  </testcase>\r\n  <testcase classname=\"clean-host\" name=\"network-drop-mid-turn\" time=\"142.7\">\r\n  </testcase>\r\n  <testcase classname=\"clean-host\" name=\"network-recovery-history\" time=\"677.1\">\r\n  </testcase>\r\n</testsuite></testsuites>\r\n\r\n",
+  "report_sha256": "bdc55cdb591476ebf43bb4b32638e970a94bd0d3bf6bc1fc912ff97bf2b97a54",
+  "run_at": "2026-12-24T16:32:51Z",
+  "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/51614391778",
+  "suite": "gpu_matrix"
+}

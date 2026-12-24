@@ -20,6 +20,13 @@
     "matrix_source_sha256": "0bd56dc1664e50c6fa36974ee50a2d20173f3ac9b1c71f7d5724e5bf8fd78e07",
     "windows": "2a23f867feca1a71199bfdefb7b81d82a86f84e1b2d683d437fb076ee881c9b7"
   },
+  "8da85c2fde098f863e74f54f30b7fcc7cfd16eef": {
+    "archive_sha256": "ddb6370b00b7d4851fa70fbd0c3baa25116f9fdb99fc70b347761ff643b3e574",
+    "artifact": 17781456177,
+    "ci": 51614391778,
+    "matrix_source_sha256": "bdc55cdb591476ebf43bb4b32638e970a94bd0d3bf6bc1fc912ff97bf2b97a54",
+    "windows": "9c1f6402b11703af09ada1bae0b6b3824e6ea790a5cd4c02d66ba2a0b1b50b49"
+  },
   "96f8ecad99d424fcc45d55f80badb88857ad97d0": {
     "archive_sha256": "58b0c9bf415f532ee60e24e40423cefd94f8c3a994b4e642aeba06c2986800b1",
     "artifact": 17717158887,

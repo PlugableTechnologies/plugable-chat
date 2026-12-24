@@ -33,5 +33,9 @@ Windows may omit the release candidate suffix in Installed apps. Check the title
 
 ## What changed
 
-This 1.0 release candidate updates the Markdown parser to address [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84). It also includes improvements to long replies during network interruptions on Windows and lower peak GPU memory use on Apple Silicon. Local answers can still take several minutes on Windows.
+- **Windows: replies during a network drop.** Fixed ordinary answers being cancelled after about five minutes. In our test, a reply finished through a 30-second disconnect and the chat was still there after a restart.
+- **Windows: long writing on slow disks.** The writing step now loads its graphics files faster, to avoid running out of setup time.
+- **Mac:** lower peak GPU memory use on Apple Silicon.
+- **Security:** updated the Markdown parser to address [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84).
 
+Local answers can still take several minutes on Windows.
