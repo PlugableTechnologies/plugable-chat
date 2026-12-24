@@ -40,7 +40,7 @@ def verify(root, tag, attest):
             path = folder / name
             checks.append(hashlib.sha256(path.read_bytes()).hexdigest()+"  "+name)
             attest(path)
-        if sorted(lines) != checks:
+        if sorted(lines) != sorted(checks):
             raise ValueError("checksum mismatch for " + platform)
     return verified
 

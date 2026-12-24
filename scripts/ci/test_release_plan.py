@@ -119,6 +119,35 @@ class Planner(unittest.TestCase):
             with self.assertRaises(ValueError):
                 packages.verify(root, tag, seen.append)
 
+    def test_package_checksums_in_any_order(self):
+        # Identical fake packages share one hash, which hid a comparison that only
+        # passed when hash order happened to equal name order (v1.0.0-rc3).
+        tag = "v1.0.0-rc3"
+        for reverse in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                for platform, (manifest, names) in packages.expected(tag).items():
+                    folder = root/(platform+"-signed")
+                    folder.mkdir()
+                    contents = sorted((str(i).encode() for i in range(len(names))), key=p.digest, reverse=reverse)
+                    lines = []
+                    for name, content in zip(sorted(names), contents):
+                        (folder/name).write_bytes(content)
+                        lines.append(p.digest(content)+"  "+name)
+                    end = "\r\n" if platform == "windows" else "\n"
+                    (folder/manifest).write_bytes("".join(line+end for line in lines).encode())
+                    if platform != "windows":
+                        for name in names | {manifest}:
+                            (folder/(name+".sigstore.json")).write_bytes(b"bundle")
+                self.assertEqual(len(packages.verify(root, tag, lambda path: None)), 15)
+                first, second = sorted(packages.expected(tag)["windows"][1])
+                folder = root/"windows-signed"
+                swapped = (folder/first).read_bytes()
+                (folder/first).write_bytes((folder/second).read_bytes())
+                (folder/second).write_bytes(swapped)
+                with self.assertRaisesRegex(ValueError, "checksum mismatch for windows"):
+                    packages.verify(root, tag, lambda path: None)
+
 
 if __name__ == "__main__":
     unittest.main()
