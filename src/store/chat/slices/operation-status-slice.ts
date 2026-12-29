@@ -45,6 +45,8 @@ export interface ChatNotice {
     text: string;
     /** Buttons that fit: Retry sends the last question again, Repair engine is the one-click engine repair. */
     actions?: Array<'retry' | 'repair'>;
+    /** The question `retry` would send again. */
+    questionId?: string;
 }
 
 export interface OperationStatusSlice {
@@ -80,8 +82,6 @@ export interface OperationStatusSlice {
     setHeartbeatWarning: (startTime: number | null, message?: string | null) => void;
     
     // Model stuck warning
-    modelStuckWarning: string | null;
-    setModelStuck: (message: string | null) => void;
     
     // Model marked incompatible: why, and the CPU build to offer instead
     modelIncompatibleNotice: ModelIncompatibleNotice | null;
@@ -180,8 +180,6 @@ export const createOperationStatusSlice: StateCreator<
         statusBarDismissed: false,
     }),
     
-    modelStuckWarning: null,
-    setModelStuck: (message) => set({ modelStuckWarning: message, statusBarDismissed: false }),
     
     modelIncompatibleNotice: null,
     setModelIncompatibleNotice: (notice) => set({ modelIncompatibleNotice: notice, statusBarDismissed: false }),

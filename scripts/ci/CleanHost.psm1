@@ -78,6 +78,17 @@ function Assert-PhaseOk {
     return @()
 }
 
+# The app reads database tables at launch and says which sources it read and which it could not.
+function Assert-DatabaseRead {
+    param($Records, [string]$Source, [int]$Tables, [string]$NotRead = "")
+    $f = @(Assert-PhaseOk $Records "database")
+    if ($f.Count) { return $f }
+    $detail = [string](Get-LastPhase $Records "database").detail
+    if (-not $detail.Contains("$Source ($Tables tables)")) { $f += "'$Source' was not read with $Tables tables: $detail" }
+    if ($NotRead -and $detail -notmatch ("not read: .*" + [regex]::Escape($NotRead))) { $f += "the broken source '$NotRead' was not named: $detail" }
+    return $f
+}
+
 function Assert-PhaseError {
     param($Records, [string]$Phase, [string]$DetailPattern = "")
     $r = Get-LastPhase $Records $Phase

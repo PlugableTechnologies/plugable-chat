@@ -14,7 +14,7 @@
 param(
     [string]$Model = "qwen3.5-4b",
     [string]$AppDir = "C:\Program Files\plugable-chat",
-    [string]$FollowUps = "C:\gpu\chicago-followups.json",
+    [string]$FollowUps = "C:\gpu\store-followups.json",
     [string]$CiDir = "C:\gpu\ci",
     [string]$Work = "C:\gpu\soak",
     [int]$Prompts = 20,
@@ -43,7 +43,7 @@ function Add-SoakEvent([string]$Name, $PromptIndex = $null) {
 }
 function say($m) { "$(Get-Date -Format HH:mm:ss)  $m" | Tee-Object -FilePath $result -Append | Out-Null; "$(Get-Date -Format HH:mm:ss)  $m" | Out-Host }   # not on the pipeline: Watch-App's return value must stay the bool
 
-# 20 prompts: the ten linked Chicago questions, then the same ten again prefixed so the chat keeps growing.
+# 20 prompts: the ten linked store questions, then the same ten again prefixed so the chat keeps growing.
 $base = @(Get-Content $FollowUps -Raw | ConvertFrom-Json)
 $all = @()
 while ($all.Count -lt $Prompts) { foreach ($q in $base) { if ($all.Count -lt $Prompts) { $all += $(if ($all.Count -lt $base.Count) { $q } else { "Following on from the above: $q" }) } } }
@@ -51,7 +51,7 @@ while ($all.Count -lt $Prompts) { foreach ($q in $base) { if ($all.Count -lt $Pr
 $home1 = Join-Path $Work "home"
 $env:PLUGABLE_MODEL = $Model
 $env:PLUGABLE_ENABLE_DEMO_DB = "true"
-$env:PLUGABLE_ALWAYS_ON_TABLES = "embedded-demo::main.chicago_crimes"
+$env:PLUGABLE_ALWAYS_ON_TABLES = "embedded-demo::main.customers,embedded-demo::main.products,embedded-demo::main.orders,embedded-demo::main.order_items,embedded-demo::main.returns"
 $env:PLUGABLE_CHAT_TEST_OFFLINE_FILE = $flag
 $env:PLUGABLE_CHAT_TEST_STATE = Join-Path $Work "state.jsonl"   # also suppresses the crash dialog nobody would click
 

@@ -216,9 +216,33 @@ Every row below failed on rc10/rc11 and is covered by a test that was written to
 | R15 | Pat (rc12) | the card said "not using it" seconds into GPU setup | `gpu_assessment::r15_*` |
 | R16 | Pat (rc12) | the engine refused with no reason and the card blamed the hardware | `gpu_assessment::r16_*`; `sdk::r18_*`; scenario `engine-declined` |
 | R17 | Pat (rc12) | two adapters made the engine list providers twice | `sdk::r17_*`; scenario `engine-declined` |
+| R18 | Bob, Pat (v1.0.0-rc3) | SQLite needed a program that Smart App Control blocks | scenario `sqlite-without-toolbox`; Smart App Control check below |
+| R19 | Pat (v1.0.0-rc3) | old settings broke the new version | scenario `upgrade-over-old` with `scripts/ci/rc3-settings.json` |
 
-Add the next report as R15 with its test in the same change as its fix.
+Add the next report as R20 with its test in the same change as its fix.
 
 What has not been exercised: the Windows-only code (the PowerShell adapter scan, free-disk and RAM probes) and the
 scenarios above have been parsed and listed on macOS only; the staged-GPU behaviour was run end to end on a macOS build
 of the real app (late adapter -> retry -> "ready"). They need a run on a disposable Windows host and on Pat's machine.
+
+## Smart App Control check (a release requirement)
+
+Hosted runners and the GPU box run Windows Server, which has no Smart App Control, so this one is done by a person on a
+clean Windows 11 PC or virtual machine. The release planner lists it as `smart_app_control/sqlite-on-a-locked-pc` and
+blocks a **final** tag without a receipt; a candidate may be tagged first, because only a tagged candidate is signed. Use that
+signed candidate and only the screen. An unsigned test build is itself blocked.
+
+1. **Windows Security > App & browser control > Smart App Control** must say **On**. "Evaluation" does not count: it blocks
+   nothing. On most PCs it can only be on after a clean install of Windows, so do not turn it off to compare.
+2. Install, start, choose **Try sample data**, add the sample store, turn it on, press **Refresh**, and ask two questions from
+   `infra/aws-gpu/store-questions.json`. The answers must match.
+3. Make a second store with `python3 scripts/make_sample_store.py --seed <new number> --out <dir>` on another computer, copy
+   it over, and open it with **Settings > Sources > Open SQLite file**. Ask two of its questions.
+4. **Event Viewer > Applications and Services Logs > Microsoft > Windows > CodeIntegrity > Operational**: no event 3077 that
+   names a file from Plugable Chat.
+5. Record it with `enforced: true`, `sample_answer` and `own_file_answer` of `matched reference`, `blocked_programs: 0` and
+   the digest of the screenshots as `source_sha256`. In `release-evidence/builds.json` add `windows_signed` (SHA-256 of the installed
+   `plugable-chat.exe`) and `release` (the release run number) to that candidate's commit.
+
+BigQuery, PostgreSQL, MySQL and Spanner still use Google's program, so on such a PC they are expected to be blocked. The app
+must say that Windows blocked it, not that the database is broken.

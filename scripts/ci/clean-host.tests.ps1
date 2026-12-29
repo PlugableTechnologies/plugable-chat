@@ -93,6 +93,11 @@ try {
     Check "the initial assessment releases the adapter" (-not (Test-LateAdapterTransition @('NoHardware | no GPU') $marker) -and (Test-Path $marker))
     Check "an earlier ready state does not pass" (-not (Test-LateAdapterTransition @('Ready','NoHardware') $marker))
     Check "the late provider appears after the empty scan" (Test-LateAdapterTransition @('NoHardware','HardwareNotUsed','AcceleratedNoModels') $marker)
+    # --- databases at launch ---
+    $dbLine = @([pscustomobject]@{phase='database';status='ok';detail='Sample store (5 tables); not read: New sqlite Source: No database file is chosen.'})
+    Check "a read source and a named broken one pass" (@(Assert-DatabaseRead $dbLine 'Sample store' 5 'New sqlite Source').Count -eq 0)
+    Check "a source with the wrong number of tables fails" (@(Assert-DatabaseRead $dbLine 'Sample store' 4).Count -eq 1)
+    Check "a run that never reported a database fails" (@(Assert-DatabaseRead @() 'Sample store' 5).Count -eq 1)
     # --- pin ---
     $shipped = Test-VcRedistPin -PinFile (Join-Path $PSScriptRoot "vcredist.pin.json")
     Check "shipped pin is a TODO and is rejected (until a human pins it)" ((-not $shipped.Ok) -or ($shipped.Pin.sha256 -match '^[0-9a-f]{64}$')) $shipped.Reason

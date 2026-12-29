@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ask the installed app on the GPU box the Chicago crimes questions, one fresh app launch each,
+# Ask the installed app on the GPU box the sample store questions, one fresh app launch each,
 # and bring each screenshot back so it can be checked against the expected answers.
 #
 #   ./ask.sh <instance-id> <model-id> <s3-bucket> [question-name ...]
@@ -14,7 +14,7 @@
 #   OUT=./ask-out where screenshots and summary.txt land
 #
 # Needs python3 + boto3 (to presign the upload) and the box's temporary SSM role. Expected
-# answers are in chicago-questions.json, computed from the database itself.
+# answers are in store-questions.json, computed from the database itself.
 #
 # The scripts run on the box are fetched by COMMIT HASH from GitHub, so HEAD must be pushed.
 # On exit (also on Ctrl-C) the box is told to stop any ask-app.ps1 and the app, because
@@ -23,8 +23,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 IID="$1"; MODEL="$2"; BUCKET="$3"; shift 3
 if [ "${1:-}" = auto ]; then
-  selected=$(python3 "$HERE/../../scripts/ci/release_plan.py" plan --json | python3 -c 'import json,sys;print(" ".join(n[8:] for n in json.load(sys.stdin)["run"]["windows"] if n.startswith("chicago-")))')
-  if [ -z "$selected" ]; then echo "No Chicago work"; exit 0; fi
+  selected=$(python3 "$HERE/../../scripts/ci/release_plan.py" plan --json | python3 -c 'import json,sys;print(" ".join(n[6:] for n in json.load(sys.stdin)["run"]["windows"] if n.startswith("store-")))')
+  if [ -z "$selected" ]; then echo "No store-question work"; exit 0; fi
   read -r -a names <<<"$selected"
   set -- "${names[@]}"
 fi
@@ -42,7 +42,7 @@ fi
 
 NAMES=("$@")
 if [ ${#NAMES[@]} -eq 0 ]; then
-  read -r -a NAMES <<<"$(python3 -c "import json;print(' '.join(q['name'] for q in json.load(open('$HERE/chicago-questions.json'))))")"
+  read -r -a NAMES <<<"$(python3 -c "import json;print(' '.join(q['name'] for q in json.load(open('$HERE/store-questions.json'))))")"
 fi
 
 box() { # box <powershell> [timeout-seconds]: run on the box, print output, never abort this script
@@ -76,7 +76,7 @@ fi
 : > "$OUT/summary.txt"
 FAILED=0
 for NAME in "${NAMES[@]}"; do
-  QUESTION="$(python3 -c "import json;print(next(q['question'] for q in json.load(open('$HERE/chicago-questions.json')) if q['name']=='$NAME'))")"
+  QUESTION="$(python3 -c "import json;print(next(q['question'] for q in json.load(open('$HERE/store-questions.json')) if q['name']=='$NAME'))")"
   URL="$(python3 -c "import boto3;print(boto3.client('s3').generate_presigned_url('put_object',Params={'Bucket':'$BUCKET','Key':'ask-$IID-$NAME.png'},ExpiresIn=7200))")"
   echo "=== $NAME: $QUESTION"
   RESULT="$(box "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\gpu\\ask-app.ps1 -Question '$QUESTION' -Model '$MODEL' -PutUrl '$URL' $APPARG -WaitSeconds $WAIT" $((WAIT + 120)))"

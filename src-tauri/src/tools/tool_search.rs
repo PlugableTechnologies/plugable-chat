@@ -22,6 +22,25 @@ pub struct ToolSearchInput {
     pub top_k: usize,
 }
 
+impl ToolSearchInput {
+    /// Small models often leave the query out, or send one string. The user's question is the best
+    /// query there is, so a search never fails for the want of one (rc3, Pat).
+    pub fn from_model(arguments: &serde_json::Value, question: &str, default_top_k: usize) -> Self {
+        let given = arguments.get("queries").or_else(|| arguments.get("query"));
+        let mut queries: Vec<String> = match given {
+            Some(serde_json::Value::String(q)) => vec![q.clone()],
+            Some(serde_json::Value::Array(items)) => items.iter().filter_map(|q| q.as_str().map(String::from)).collect(),
+            _ => Vec::new(),
+        };
+        queries.retain(|q| !q.trim().is_empty());
+        if queries.is_empty() {
+            queries.push(question.to_string());
+        }
+        let top_k = arguments.get("top_k").and_then(|k| k.as_u64()).filter(|k| *k > 0).map_or(default_top_k, |k| k as usize);
+        Self { queries, top_k }
+    }
+}
+
 fn default_top_k() -> usize {
     3
 }
@@ -67,19 +86,21 @@ impl ToolSearchExecutor {
             return Err("At least one search query is required".to_string());
         }
 
-        // Get the embedding model
-        let model_guard = self.embedding_model.read().await;
-        let embedding_model = model_guard
-            .clone()
-            .ok_or_else(|| "Embedding model not initialized".to_string())?;
-        drop(model_guard);
+        let embedding_model = self.embedding_model.read().await.clone();
+        let query_embeddings = match &embedding_model {
+            Some(model) => self.embed_queries(&input.queries, model).await?,
+            None => Vec::new(),
+        };
 
-        // Generate embeddings for all queries
-        let query_embeddings = self.embed_queries(&input.queries, &embedding_model).await?;
-
-        // Search the registry
+        // Search the registry. Without the search model (still loading, or failed), rank by words
+        // instead of failing, as document and table search do.
         let registry = self.registry.read().await;
-        let results = registry.search_tools(&query_embeddings, input.top_k);
+        let results = if embedding_model.is_some() {
+            registry.search_tools(&query_embeddings, input.top_k)
+        } else {
+            println!("[ToolSearch] {}", crate::keyword_search::KEYWORD_ONLY_LABEL);
+            registry.search_tools_by_words(&input.queries.join(" "), input.top_k)
+        };
 
         println!("[ToolSearch] Found {} matching tools", results.len());
         for result in &results {
@@ -296,6 +317,18 @@ mod tests {
 
         assert_eq!(input.queries.len(), 2);
         assert_eq!(input.top_k, 5);
+    }
+
+    #[test]
+    fn a_search_with_a_missing_or_misshapen_query_uses_what_there_is() {
+        let from = |args: serde_json::Value| ToolSearchInput::from_model(&args, "open my calendar", 5);
+        assert_eq!(from(json!({})).queries, ["open my calendar"]);
+        assert_eq!(from(json!({"queries": []})).queries, ["open my calendar"]);
+        assert_eq!(from(json!({"queries": "weather"})).queries, ["weather"]);
+        assert_eq!(from(json!({"query": "weather", "top_k": 2})).queries, ["weather"]);
+        assert_eq!(from(json!({"query": "weather", "top_k": 2})).top_k, 2);
+        assert_eq!(from(json!({"queries": ["a", " "]})).queries, ["a"]);
+        assert_eq!(from(json!(null)).top_k, 5);
     }
 
     #[test]

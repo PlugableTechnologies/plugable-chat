@@ -3,6 +3,17 @@ import type { ToolCallRecord } from '../../../store/chat-store';
 import { formatMillisecondsAsDuration } from '../utils';
 import { StatusRow } from '../StatusRow';
 
+/** The first line of what went wrong, so a failed tool says why without being opened. */
+function failureReason(result: string): string | null {
+    let text = result;
+    try {
+        const parsed = JSON.parse(result);
+        if (typeof parsed?.error === 'string') text = parsed.error;
+    } catch { /* plain text */ }
+    const line = text.trim().split('\n')[0].replace(/^Error:\s*/i, '');
+    return line.length > 160 ? line.slice(0, 157) + '...' : line || null;
+}
+
 interface InlineToolCallResultProps {
     call: ToolCallRecord;
 }
@@ -70,7 +81,7 @@ export const InlineToolCallResult = ({ call }: InlineToolCallResultProps) => {
     return (
         <StatusRow
             label={call.isError ? 'Tool failed' : 'Used 1 tool'}
-            details={[call.tool, call.durationMs ? formatMillisecondsAsDuration(call.durationMs) : null]}
+            details={[call.tool, call.durationMs ? formatMillisecondsAsDuration(call.durationMs) : null, call.isError ? failureReason(call.result) : null]}
             tone={call.isError ? 'error' : 'neutral'}
         >
             <div className="font-mono text-gray-500">

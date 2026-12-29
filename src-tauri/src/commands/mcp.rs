@@ -30,7 +30,7 @@ pub async fn sync_mcp_servers(
     settings_state: State<'_, SettingsState>,
 ) -> Result<Vec<McpSyncResult>, String> {
     let settings = settings_state.settings.read().await;
-    let configs = settings.get_all_mcp_configs();
+    let configs = settings.get_mcp_configs_to_start();
     drop(settings);
 
     // Count enabled and deferred servers for informative logging

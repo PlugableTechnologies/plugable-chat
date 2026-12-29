@@ -58,7 +58,7 @@ $code = Msiexec "/i `"$Msi`" /qn /norestart /l*v `"$log`""
 Check "fresh install exit code 0 or 3010" ($code -in 0, 3010) "(exit $code, $([int]$sw.Elapsed.TotalSeconds) s; log $log)"
 $dir = InstallDir
 Check "installs under Program Files" ($dir -like "$env:ProgramFiles*") "($dir)"
-foreach ($n in @("plugable-chat.exe", "foundry-libs", "test-data\demo.db")) { Check "installed: $n" (Test-Path "$dir\$n") }
+foreach ($n in @("plugable-chat.exe", "foundry-libs", "sample-data\sample-store.db")) { Check "installed: $n" (Test-Path "$dir\$n") }
 Check "registered in HKLM (visible to IT inventory)" (@(Entries).Count -eq 1) "(found $(@(Entries).Count))"
 Check "all-users Start Menu shortcut" ($(Shortcuts).Count -ge 1)
 Check "nothing landed in the SYSTEM profile" (-not (Test-Path "C:\Windows\System32\config\systemprofile\AppData\Local\$ProductName\plugable-chat.exe"))

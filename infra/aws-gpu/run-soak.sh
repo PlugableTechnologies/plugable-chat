@@ -8,7 +8,7 @@
 #   OUT=./soak-out where soak-result.txt, the chat dumps and the reply files land
 # The app must be installed at C:\Program Files\plugable-chat (soak-run.ps1 -AppDir overrides it on the box).
 #
-# Needs the installed app and C:\gpu\chicago-followups.json on the box (ask.sh puts the questions there), the
+# Needs the installed app and C:\gpu\store-followups.json on the box (ask.sh puts the questions there), the
 # temporary SSM role (SPIKE_SSM=1 ./launch.sh) and Node (bootstrap-box.ps1 installs it). Scripts are fetched on
 # the box by COMMIT HASH, so HEAD must be pushed. Counts as one of the three GPU runs allowed per task.
 set -euo pipefail

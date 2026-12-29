@@ -24,6 +24,8 @@ pub enum Phase {
     Embedding,
     ModelDownload,
     Toolbox,
+    /// A launch that reads database tables by itself: --enable-demo-db, --sqlite-file or an upgraded sample.
+    Database,
     Ready,
     Error,
     /// The GPU assessment (state + headline); never decides a smoke run.
@@ -37,6 +39,7 @@ impl Phase {
             Phase::Embedding => "embedding",
             Phase::ModelDownload => "model-download",
             Phase::Toolbox => "toolbox",
+            Phase::Database => "database",
             Phase::Ready => "ready",
             Phase::Error => "error",
             Phase::GpuAssessment => "gpu-assessment",
@@ -120,6 +123,11 @@ pub fn smoke_outcome(latest_by_phase: &HashMap<String, String>) -> SmokeOutcome 
     if get(Phase::Error) == Some(status::FAILED) {
         return SmokeOutcome::Failure("service reported an unrecoverable error".to_string());
     }
+    match get(Phase::Database) {
+        Some(status::FAILED) => return SmokeOutcome::Failure("no database could be read".to_string()),
+        Some(status::STARTED) => return SmokeOutcome::Waiting,
+        _ => {}
+    }
     if get(Phase::Ready) == Some(status::OK) && get(Phase::Embedding) == Some(status::OK) {
         return SmokeOutcome::Success;
     }
@@ -161,6 +169,17 @@ mod tests {
     }
 
     #[test]
+    fn a_smoke_run_waits_for_the_database_it_was_asked_to_read() {
+        let outcome = |database: &str| {
+            let phases = [("ready", status::OK), ("embedding", status::OK), ("database", database)];
+            smoke_outcome(&phases.iter().map(|(p, s)| (p.to_string(), s.to_string())).collect())
+        };
+        assert_eq!(outcome(status::STARTED), SmokeOutcome::Waiting);
+        assert_eq!(outcome(status::OK), SmokeOutcome::Success);
+        assert!(matches!(outcome(status::FAILED), SmokeOutcome::Failure(_)));
+    }
+
+    #[test]
     fn detail_with_quotes_and_newlines_stays_on_one_line() {
         let line = format_line("t", "error", "failed", "bad \"x\"\nsecond line");
         assert!(!line.contains('\n'));
@@ -175,6 +194,7 @@ mod tests {
             Phase::Embedding,
             Phase::ModelDownload,
             Phase::Toolbox,
+            Phase::Database,
             Phase::Ready,
             Phase::Error,
             Phase::GpuAssessment,
@@ -184,7 +204,7 @@ mod tests {
         .collect();
         assert_eq!(
             names,
-            ["ep-registration", "embedding", "model-download", "toolbox", "ready", "error", "gpu-assessment"]
+            ["ep-registration", "embedding", "model-download", "toolbox", "database", "ready", "error", "gpu-assessment"]
         );
     }
 

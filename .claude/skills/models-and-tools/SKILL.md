@@ -17,9 +17,9 @@ description: Which chat models plugable-chat uses and how their tool calls are f
   "too slow" symptom, not slowness.
 - **Tool gating.** Models say `sql`; the built-in is `sql_select` (aliased). An unknown tool now raises a visible warning
   instead of an empty reply. `sql_select` is blocked by the state machine until tables are known.
-- **Chicago demo database** (`embedded-demo`, table `main.chicago_crimes`): served by the MCP Database Toolbox
-  (`toolbox`, pinned 0.24.0, downloaded on demand). Launches with `PLUGABLE_ENABLE_DEMO_DB=true` index the schema in the
-  background, and the launch prompt waits for it (else the model is told "no tables cached").
+- **Sample store database** (`embedded-demo`, five tables such as `main.orders`): read by the app itself, like any SQLite file.
+  Launches with `PLUGABLE_ENABLE_DEMO_DB=true` or `PLUGABLE_SQLITE_FILE=<path>` index the tables in the background, and the
+  launch prompt waits for it (else the model is told "no tables cached").
 - **Foundry SDK.** Pinned `1.2.3` (winml on Windows only). GPU provider registration and why it can silently do nothing:
   [gpu-validation](../gpu-validation/SKILL.md) ("Diagnosing ..."). The standalone `foundry` CLI (0.11.0 on Pat's machine) ships
   a newer Core than this SDK, so "the CLI works" does not prove the app's engine will. Models the SDK cannot run are recorded in `incompatible_models`

@@ -1,3 +1,4 @@
+import { SupportCopyButton } from '../../SupportCopyButton';
 import { useDisplay } from '../../../store/display';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { ChevronDown, ChevronUp, Play, CheckCircle, XCircle, Loader2, Trash2, RotateCcw, Save } from 'lucide-react';
@@ -290,7 +291,7 @@ export function McpServerCard({
             </div>
 
             {startError && (
-                <p role="alert" className="px-4 pb-3 text-xs text-red-700 break-words">{startError}</p>
+                <div role="alert" className="px-4 pb-3 text-xs text-red-700 break-words">{startError}<div><SupportCopyButton shown={startError} className="mt-1 !px-2 !py-0.5 !text-xs" /></div></div>
             )}
 
             {/* Expanded details */}
@@ -454,6 +455,7 @@ export function McpServerCard({
                         {localConfig.enabled && toolsError && (
                             <div className="text-xs text-red-700 bg-red-50 px-3 py-2 rounded-lg">
                                 {toolsError}
+                                <div><SupportCopyButton shown={toolsError} className="mt-1 !px-2 !py-0.5 !text-xs" /></div>
                             </div>
                         )}
                         {localConfig.enabled && !loadingTools && !toolsError && tools.length === 0 && (
@@ -527,6 +529,7 @@ export function McpServerCard({
                             <pre className="font-mono whitespace-pre-wrap">
                                 {status.error}
                             </pre>
+                            <SupportCopyButton shown={status.error} className="mt-1 !px-2 !py-0.5 !text-xs" />
                         </div>
                     )}
 

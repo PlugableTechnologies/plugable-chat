@@ -17,6 +17,8 @@ pub const SQL_RULES: &str = "\
 - ONLY use columns explicitly listed in the schema - if not listed, it does not exist
 - For questions asking which person, place or category, select the descriptive name column from the schema. If both an ID and a name exist, SELECT and GROUP BY both. Never guess a label from an ID.
 - Prefer aggregation (SUM, COUNT, AVG) for direct answers. Limit to 25 rows max
+- If a table has a quantity column, units are SUM(quantity). COUNT(quantity) and COUNT(*) are wrong for units, because one row can hold several
+- NULL means not recorded. When ranking the most common value of a column, add WHERE column IS NOT NULL. Keep NULL rows in totals
 - Use CAST(column AS STRING) instead of TO_CHAR
 - If a query fails, read the error and retry - never invent results";
 

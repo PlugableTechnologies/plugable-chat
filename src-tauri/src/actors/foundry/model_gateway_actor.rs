@@ -1215,7 +1215,6 @@ impl ModelGatewayActor {
                     let _ = respond_to.send(true);
                 }
                 FoundryMsg::Chat {
-                    mlx_sql: _,
                     writing_section,
                     model: requested_model,
                     chat_history_messages,

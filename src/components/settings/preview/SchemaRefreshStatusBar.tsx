@@ -1,3 +1,4 @@
+import { SupportCopyButton } from '../../SupportCopyButton';
 import { useState, useEffect } from 'react';
 import { Loader2, CheckCircle, XCircle } from 'lucide-react';
 import type { SchemaRefreshStatus } from '../types';
@@ -39,6 +40,7 @@ export function SchemaRefreshStatusBar({ status }: SchemaRefreshStatusBarProps) 
                     )}
                 </div>
             </div>
+            {status.error && <SupportCopyButton shown={status.error} className="ml-3 !px-2 !py-0.5 !text-xs" />}
             {!status.is_complete && !status.error && (
                 <span className="font-mono text-xs opacity-70 ml-4 flex-shrink-0">
                     {formatElapsedTime(elapsed)}

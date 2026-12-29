@@ -6,7 +6,7 @@ import { callsTo, emit, openApp } from './support/tauri-mock';
 // The backend is a mock: whether the real engine stops is the Rust tests' and the fault harness's job.
 
 async function askAndGetStopped(page: import('@playwright/test').Page, kind: 'network_dropped' | 'engine_error') {
-    await openApp(page);
+    await openApp(page, { responses: { repair_engine: 'GPU acceleration ready (CUDA).' } });
     // The mock never says the engine is up; this is the event the real backend sends when it is.
     await emit(page, 'model-state-changed', { state: 'ready', model_id: 'qwen3.5-4b' });
     const box = page.getByTestId('chat-input-textarea');
@@ -37,6 +37,8 @@ test.describe('a turn the backend stopped', () => {
         await expect.poll(async () => (await callsTo(page, 'chat')).length).toBe(2);
         const second = (await callsTo(page, 'chat'))[1].args as { message: string };
         expect(second.message).toBe('how many rows are there?');
+        // rc3 (Bob): each Retry left another copy of the question in the chat.
+        await expect(page.getByText('how many rows are there?', { exact: true })).toHaveCount(1);
     });
 
     test('an engine error offers Repair engine, which runs the one-click repair', async ({ page }) => {
@@ -44,7 +46,8 @@ test.describe('a turn the backend stopped', () => {
         const notice = page.locator('.chat-notice-bar');
         await notice.getByRole('button', { name: 'Repair engine' }).click();
         await expect.poll(async () => (await callsTo(page, 'repair_engine')).length).toBe(1);
-        await expect(notice).toContainText('Engine repaired');
+        await expect(notice).toContainText('Repair finished. GPU acceleration ready (CUDA).');
+        await expect(notice.getByRole('button', { name: 'Retry' })).toBeVisible();
     });
 });
 
@@ -69,4 +72,13 @@ test('a reasoning-only turn explains the failure and waits for a manual retry', 
     const retry = (await callsTo(page, 'chat'))[1].args;
     expect(retry).toMatchObject({ message: 'How many books?' });
     expect(JSON.stringify(retry)).not.toContain('private unfinished draft');
+});
+
+test('Retry belongs to the question that failed and goes once another question is asked', async ({ page }) => {
+    await askAndGetStopped(page, 'network_dropped');
+    await expect(page.locator('.chat-notice-retry')).toBeVisible();
+    await page.getByTestId('chat-input-textarea').fill('A different question');
+    await page.getByTestId('chat-send-button').click();
+    await expect.poll(async () => (await callsTo(page, 'chat')).length).toBe(2);
+    await expect(page.locator('.chat-notice-retry')).toHaveCount(0);
 });

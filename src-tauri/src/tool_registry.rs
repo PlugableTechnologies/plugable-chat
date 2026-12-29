@@ -611,6 +611,30 @@ impl ToolRegistry {
         results
     }
 
+    /// `search_tools` without the search model: rank names and descriptions by the words they share
+    /// with the query.
+    pub fn search_tools_by_words(&self, query: &str, top_k: usize) -> Vec<ToolSearchResult> {
+        let mut tools = self.get_all_domain_tools();
+        tools.sort_by(|a, b| a.0.cmp(b.0));
+        let docs: Vec<String> = tools
+            .iter()
+            .map(|(_, t)| format!("{} {}", t.name, t.description.as_deref().unwrap_or_default()))
+            .collect();
+        crate::keyword_search::rank_by_keywords(&docs, query, top_k)
+            .into_iter()
+            .map(|(i, score)| {
+                let (key, schema) = &tools[i];
+                ToolSearchResult {
+                    name: schema.name.clone(),
+                    description: schema.description.clone(),
+                    score,
+                    server_id: key.split_once("___").map_or("unknown", |(server, _)| server).to_string(),
+                    parameters: schema.parameters.clone(),
+                }
+            })
+            .collect()
+    }
+
     /// Check if code_mode should be enabled based on available tools
     pub fn should_enable_code_mode(&self) -> bool {
         // Enable code mode if there are any deferred tools

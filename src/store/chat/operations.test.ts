@@ -59,7 +59,7 @@ test('percent clamped', () => {
 test('database error classification', () => {
     assert.equal(classifyDatabaseError('Schema refresh failed: embedding model not ready'), 'embedding-not-ready');
     assert.equal(classifyDatabaseError('Schema refresh failed: toolbox not downloaded'), 'toolbox-missing');
-    assert.equal(classifyDatabaseError('toolbox failed to start: stderr'), 'toolbox-failed');
+    assert.equal(classifyDatabaseError('Schema refresh failed: could not connect: stderr'), 'connect-failed');
     assert.equal(classifyDatabaseError('nope'), 'other');
 });
 

@@ -125,6 +125,13 @@ Function PcCleanStaleLibs
   Delete "$INSTDIR\onnxruntime_providers_shared.dll"
   Delete "$INSTDIR\onnxruntime-genai.dll"
   Delete "$INSTDIR\Microsoft.AI.Foundry.Local.Core.dll"
+  ; Sample files shipped through 1.0.0-rc3 (232 MB). Named one by one: anything else there is the user's.
+  Delete "$INSTDIR\test-data\2025-CES-H2H-Digital.pdf"
+  Delete "$INSTDIR\test-data\Chicago_Crimes_2025_Enriched.csv"
+  Delete "$INSTDIR\test-data\Chicago_Crimes_2025_Enriched.csv.backup"
+  Delete "$INSTDIR\test-data\demo.db"
+  Delete "$INSTDIR\test-data\test_tabular.csv"
+  RMDir "$INSTDIR\test-data"
   Pop $0
 FunctionEnd
 

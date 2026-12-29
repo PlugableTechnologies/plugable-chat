@@ -25,12 +25,31 @@ class Planner(unittest.TestCase):
 
     def test_dependencies(self):
         for suite, names in p.inventory().items():
+            if suite == p.LOCKED:
+                continue
             for name in names:
                 self.assertTrue(p.relevant("unknown/build", suite, name))
                 self.assertEqual(p.relevant(p.WRITER, suite, name), name in (p.NETWORK, p.RECOVERY))
                 self.assertEqual(p.relevant("mac-mlx/Package.swift", suite, name), suite == "mac")
-                self.assertEqual(p.relevant("infra/aws-gpu/chicago-questions.json", suite, name),
-                                 name.startswith("chicago-") or name in ("Chicago", "endurance"))
+                self.assertEqual(p.relevant(p.STORE_QUESTIONS, suite, name),
+                                 name.startswith("store-") or name in ("Store", "endurance"))
+
+    def test_a_locked_pc_check_is_owed_by_the_final_release_only(self):
+        # It needs a signed installer, and a candidate is signed after its tag.
+        name = "sqlite-on-a-locked-pc"
+        self.assertEqual(p.inventory()[p.LOCKED], [name])
+        self.assertTrue(p.relevant("src-tauri/src/actors/native_sqlite.rs", p.LOCKED, name))
+        self.assertFalse(p.relevant("src-tauri/tauri.conf.json", p.LOCKED, name))
+        good = dict(status="passed", enforced=True, sample_answer="matched reference",
+                    own_file_answer="matched reference", blocked_programs=0, source_sha256="0"*64)
+        self.assertEqual(p.verify_report(p.LOCKED, {name: good}), {name: "passed"})
+        for change in (dict(enforced=False), dict(blocked_programs=1), dict(own_file_answer="wrong")):
+            with self.assertRaises(ValueError):
+                p.verify_report(p.LOCKED, {name: good | change})
+        with tempfile.TemporaryDirectory() as tmp:
+            both = p.plan(Path(tmp), BASE, {p.LOCKED: [name], "gpu_matrix": [], "windows": [], "mac": []}, ENV)
+        self.assertTrue(both["ready"])
+        self.assertFalse(both["ready_for_final"])
 
     def test_writing_is_advisory(self):
         required = p.inventory()["gpu_matrix"]

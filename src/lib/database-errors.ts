@@ -34,5 +34,5 @@ export function dropResolvedErrors<T extends { source_name: string }>(
 export function isToolboxBlockedError(message: string | null): boolean {
     if (!message) return false;
     const m = message.toLowerCase();
-    return m.includes('toolbox not downloaded') || m.includes('toolbox failed to start') || m.includes('toolbox is not installed');
+    return m.includes('toolbox not downloaded') || m.includes('could not connect') || m.includes('toolbox is not installed');
 }

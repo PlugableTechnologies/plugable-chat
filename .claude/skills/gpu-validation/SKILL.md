@@ -14,7 +14,7 @@ when to use this rung: [test-ladder](../test-ladder/SKILL.md).
   hit first, and no free runner can show them. The CPU-only checks (build, installer, `faults.ps1` clean-host matrix on
   `windows-latest`) are the cheap pre-filter, and install and build testing should run without a GPU wherever it can;
   they never replace the GPU run. Minimum before any `v*` tag: `installer-lifecycle.ps1`, the `gpu-baseline` scenario
-  (`infra/aws-gpu/run-matrix.sh`), and the Chicago questions via `ask.sh`, with the screenshots read. If the GPU run has not
+  (`infra/aws-gpu/run-matrix.sh`), and the store questions via `ask.sh`, with the screenshots read. If the GPU run has not
   been done for the commit being tagged, do not tag. (rc10 was tagged, signed and published on CPU-only results; the GPU run
   was done afterwards. Do not repeat that order.)
 - Fresh Windows Server 2025 box per run from a stock AMI; **nothing kept or billed between runs**; no nightly tests.
@@ -28,17 +28,16 @@ when to use this rung: [test-ladder](../test-ladder/SKILL.md).
 ## Flow (`infra/aws-gpu/`)
 1. `10_network.sh`, `00_budget.sh`, `20_scheduler_role.sh` once per account.
 2. `SPIKE_SSM=1 ./launch.sh` (about 100 s to reachable), provision from the repo **by commit hash**
-   (`bootstrap-box.ps1`: driver 596.86 from the public AWS bucket, WebView2/Node/ffmpeg/toolbox, auto-logon), reboot for the
+   (`bootstrap-box.ps1`: driver 596.86 from the public AWS bucket, WebView2/Node/ffmpeg, auto-logon), reboot for the
    desktop (~4.5 to 6.5 min total). **Then run `extend.sh <id> 150` at once:** `bootstrap-box.ps1` arms a 90-minute guest
    deadline, and lifecycle + matrix + Chicago took about 70 minutes after provisioning for rc13.
 3. Deploy CI artifacts `windows-unsigned-<sha>` and `gpu-tests-<sha>` (presigned S3 or a short-lived GitHub artifact URL).
 4. Run the selected steps only. Use `auto` as the fourth argument to run-matrix.sh and ask.sh. The full diagnostic sequence is `installer-lifecycle.ps1` (as SYSTEM via `ssm.sh`), then `run-matrix.sh` with `gpu-baseline,baseline,quarantined-dll,upgrade-over-old`
    (`OLD_INSTALLER_URL` = the previous rc's setup.exe), then `APP_DIR='C:\Program Files\plugable-chat' OUT=./ask-out ./ask.sh <id>
-   qwen3.5-4b-cuda-gpu:4 <bucket>` for the Chicago questions. Run the matrix before the questions (a cached model breaks
+   qwen3.5-4b-cuda-gpu:4 <bucket>` for the store questions. Run the matrix before the questions (a cached model breaks
    `gpu-baseline`). `run-matrix.sh` exits 1 when `unzip` warns about backslashes in the results zip: the box's `matrix-exit=0`
    and the JUnit counts are the result.
-5. **Read the screenshots**; expected answers are in `chicago-questions.json` (227,299; THEFT 52,813 / BATTERY 41,130 /
-   CRIMINAL DAMAGE 25,135; 36,070 arrests; Austin 11,358; 407 homicides; 18,608 gun; July 22,561).
+5. **Read the screenshots**; expected answers are in `store-questions.json`.
 6. `teardown.sh`, then `aws s3 rb s3://<bucket> --force`: teardown only *reports* leftover `plugable-chat-gpu-*` buckets.
    Create the per-run bucket with the tag `Project=plugable-chat-gpu` and public access blocked.
 

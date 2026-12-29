@@ -92,31 +92,6 @@ fn test_parse_csv_headers_only() {
     println!("[Test] Headers preview: {:?}", preview.headers);
 }
 
-#[test]
-fn test_parse_chicago_crimes_csv() {
-    let csv_path = test_data_dir().join("Chicago_Crimes_2025_Enriched.csv");
-    
-    if !csv_path.exists() {
-        println!("[Test] Skipping Chicago crimes test - file not found");
-        return;
-    }
-    
-    let result = parse_tabular_file(&csv_path);
-    assert!(result.is_ok(), "Failed to parse Chicago crimes CSV: {:?}", result.err());
-    
-    let data = result.unwrap();
-    
-    // Verify we got reasonable data
-    assert!(data.headers.len() > 10, "Expected many columns in crimes data");
-    assert!(data.row_count > 0, "Expected some crime records");
-    
-    // Check that column analysis worked
-    assert_eq!(data.columns.len(), data.headers.len());
-    
-    println!("[Test] Chicago crimes CSV: {} columns, {} rows", data.headers.len(), data.row_count);
-    println!("[Test] First 5 headers: {:?}", &data.headers[..5.min(data.headers.len())]);
-}
-
 // ============ Tests for Python Context Building ============
 
 #[test]

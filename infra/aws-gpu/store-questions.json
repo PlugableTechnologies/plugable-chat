@@ -1,0 +1,10 @@
+[
+  {"name": "total", "question": "How many orders are in the orders table?", "expect": ["5,000"]},
+  {"name": "categories", "question": "What are the top 3 product categories by units sold, and how many units each?", "expect": ["monitors", "8,247", "Docking Stations", "5,955", "Desk lamps", "4,140"]},
+  {"name": "blank", "question": "How many customers have no email address?", "expect": ["52"]},
+  {"name": "city", "question": "Which city has the most customers, and how many?", "expect": ["Portland", "122"]},
+  {"name": "month", "question": "How many orders were placed in the busiest month of 2025?", "expect": ["261"]},
+  {"name": "returns", "question": "What is the most common known return reason, and how many returns have it?", "expect": ["Does not fit", "97"]},
+  {"name": "capitals", "question": "How many different products are in the USB-C hubs category?", "expect": ["6"]},
+  {"name": "revenue", "question": "What was the total revenue in 2025 from all order items? Revenue is quantity times unit_price.", "expect": ["1,476,034"]}
+]

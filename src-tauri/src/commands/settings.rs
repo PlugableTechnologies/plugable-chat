@@ -194,7 +194,7 @@ pub async fn update_mcp_server(
         let server = proposed.mcp_servers.iter_mut().find(|s| s.id == saved_server_id)
             .ok_or_else(|| "Server not found. Reopen Settings.".to_string())?;
         let original = std::mem::replace(server, config.clone());
-        (original, proposed.get_all_mcp_configs())
+        (original, proposed.get_mcp_configs_to_start())
     };
     let sync = |configs| async {
         let (tx, rx) = oneshot::channel();
@@ -215,7 +215,7 @@ pub async fn update_mcp_server(
         Err("Connection changed while testing. Reopen Settings.".to_string())
     };
     if let Err(error) = result {
-        let rollback = guard.get_all_mcp_configs();
+        let rollback = guard.get_mcp_configs_to_start();
         drop(guard);
         sync(rollback).await?;
         return Err(error.to_string());
@@ -547,7 +547,7 @@ pub async fn get_state_machine_preview(
     Ok(previews)
 }
 
-/// Update database toolbox configuration
+/// Update database toolbox configuration. Returns the databases that could not be read; an error means not saved.
 #[tauri::command]
 pub async fn update_database_toolbox_config(
     app_handle: tauri::AppHandle,
@@ -557,7 +557,7 @@ pub async fn update_database_toolbox_config(
     launch_config: State<'_, LaunchConfigState>,
     handles: State<'_, ActorHandles>,
     embedding_state: State<'_, EmbeddingModelState>,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     use crate::actors::database_toolbox_actor::DatabaseToolboxMsg;
 
     let mut guard = settings_state.settings.write().await;
@@ -580,25 +580,19 @@ pub async fn update_database_toolbox_config(
             .await;
         let _ = rx.await;
         println!("[Settings] database_toolbox stopped because it is disabled");
-        return Ok(());
+        return Ok(Vec::new());
     }
 
-    let refresh_summary =
-        refresh_database_schemas_for_config(&app_handle, &handles, &embedding_state, &config).await?;
-
-    if !refresh_summary.errors.is_empty() {
-        let joined = refresh_summary.errors.join("; ");
-        println!(
-            "[Settings] Schema refresh completed with errors after config save: {}",
-            &joined
-        );
-        return Err(format!(
-            "{}. Fix the MCP database configuration here and try again.",
-            crate::commands::database::schema_refresh_failure_message(&joined)
-        ));
+    // The settings are saved by now, so a database that cannot be read is reported and never undoes the save:
+    // a source that was already broken would otherwise make every new one look as if it had failed.
+    let problems = match refresh_database_schemas_for_config(&app_handle, &handles, &embedding_state, &config).await {
+        Ok(summary) => summary.errors,
+        Err(e) => vec![e],
+    };
+    if !problems.is_empty() {
+        println!("[Settings] Saved; not every database could be read: {}", problems.join("; "));
     }
-
-    Ok(())
+    Ok(problems)
 }
 
 /// Cancel the first-run download of GPU execution providers. The app stays usable on CPU models.

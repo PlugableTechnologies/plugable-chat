@@ -79,20 +79,20 @@ test.describe('Settings > Tools', () => {
 });
 
 test.describe('Settings > Databases', () => {
-    test('Refresh is not offered while the Database Toolbox is off, and the screen says why', async ({ page }) => {
+    test('Refresh is not offered while databases are off, and the screen says why', async ({ page }) => {
         await openApp(page, { databaseToolbox: { enabled: false, sources: [bigQuerySource] } });
         await openSettingsTab(page, 'Databases');
 
         const card = page.locator('.database-source-card').first();
         await expect(card.getByRole('button', { name: 'Refresh' })).toBeDisabled();
-        await expect(card).toContainText(/Database Toolbox is off/);
+        await expect(card).toContainText(/Use databases is off/);
     });
 
     test("Bob's flow: switching the toolbox on and pressing Refresh saves first, so the refresh sees it", async ({ page }) => {
         await openApp(page, { databaseToolbox: { enabled: false, sources: [bigQuerySource] } });
         await openSettingsTab(page, 'Databases');
 
-        await page.getByRole('switch', { name: 'Enable Database Toolbox' }).click();
+        await page.getByRole('switch', { name: 'Use databases' }).click();
         await page.locator('.database-source-card').first().getByRole('button', { name: 'Refresh' }).click();
 
         // The backend refreshes what is saved. Saving also refreshes every enabled source, so no separate refresh call follows.
@@ -109,7 +109,7 @@ test.describe('Settings > Databases', () => {
         await openSettingsTab(page, 'Databases');
         await expect(saveButton(page)).toHaveCount(0);
 
-        await page.getByRole('switch', { name: 'Enable Database Toolbox' }).click();
+        await page.getByRole('switch', { name: 'Use databases' }).click();
         await expect(saveButton(page)).toBeEnabled();
         await saveButton(page).click();
         await expect(saveButton(page)).toHaveCount(0);
@@ -120,14 +120,14 @@ test.describe('Settings window', () => {
     test('an unsaved change does not leave a Save button behind after the window is closed and reopened', async ({ page }) => {
         await openApp(page, { databaseToolbox: { enabled: false, sources: [bigQuerySource] } });
         await openSettingsTab(page, 'Databases');
-        await page.getByRole('switch', { name: 'Enable Database Toolbox' }).click();
+        await page.getByRole('switch', { name: 'Use databases' }).click();
         await expect(saveButton(page)).toBeVisible();
 
         await page.locator('.settings-backdrop').click({ position: { x: 5, y: 5 } });
         await expect(page.locator('#settings-modal')).toHaveCount(0);
         await openSettingsTab(page, 'Databases');
         await expect(saveButton(page)).toHaveCount(0);
-        await expect(page.getByRole('switch', { name: 'Enable Database Toolbox' })).toHaveAttribute('aria-checked', 'false');
+        await expect(page.getByRole('switch', { name: 'Use databases' })).toHaveAttribute('aria-checked', 'false');
     });
 });
 
@@ -184,4 +184,28 @@ test.describe('Start-up banner', () => {
         await openApp(page, { startup: 'failed-while-downloading' });
         await expect(page.locator('.startup-state-bar')).toContainText('Startup failed');
     });
+});
+
+test('an untested model says so and offers the tested one', async ({ page }) => {
+    const model = (id: string) => ({ alias: id, model_id: id });
+    await openApp(page, { responses: {
+        get_cached_models: [model('tiny-r1-1.5b'), model('qwen3.5-4b')],
+        get_current_model: { id: 'tiny-r1-1.5b' },
+    } });
+    const note = page.locator('.app-model-untested');
+    await expect(note).toContainText('Not tested by Plugable');
+    await note.getByRole('button', { name: 'Use qwen3.5-4b' }).click();
+    await expect.poll(async () => JSON.stringify(await callsTo(page, 'set_model'))).toContain('qwen3.5-4b');
+
+    // rc3 upgrade: the Mac's own build of the tested model must not be called untested.
+    await emit(page, 'model-state-changed', { state: 'ready', model_id: 'mlx-qwen3.5-4b' });
+    await expect(note).toHaveCount(0);
+});
+
+test('a new database stays connected when another one cannot be read', async ({ page }) => {
+    await openApp(page, { databaseToolbox: { enabled: false, sources: [bigQuerySource] }, responses: { update_database_toolbox_config: ['Old: No database file is chosen.'] } });
+    await openSettingsTab(page, 'Databases');
+    await page.getByRole('switch', { name: 'Use databases' }).click();
+    await saveButton(page).click();
+    await expect(page.locator('.database-config-error-alert')).toContainText('Your settings are saved. Old: No database file is chosen.');
 });

@@ -8,7 +8,7 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { evaluate } from './desktop-journeys.mjs';
 
-const plan = ['continuity','quality','Chicago','continuity','Chicago','quality','continuity','Chicago','smoke'];
+const plan = ['continuity','quality','Store','continuity','Store','quality','continuity','Store','smoke'];
 
 export function verifiedRun(report, status, suite, hash, model, records) {
     return status === 0 && report?.pass === true && report.status === 0 && !report.error && !report.signal &&

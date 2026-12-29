@@ -8,7 +8,7 @@ Each model has a `ModelProfile` that defines:
 
 ## Execution Parameters (`foundry/request_builder.rs`)
 `build_foundry_chat_request_body()` sets model-family-specific parameters:
-- **GptOss / Qwen**: `max_tokens=16384`, `temperature=0.7`, native tools.
+- **GptOss / Qwen**: `max_tokens=16384` (8192 for Qwen on the SDK backend, which cannot cancel an answer), `temperature=0.7`, native tools.
 - **Phi**: Supports `reasoning_effort` when reasoning model.
 - **Gemma**: `top_k=40`.
 - **Granite**: `repetition_penalty=1.05`.

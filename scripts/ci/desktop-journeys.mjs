@@ -22,7 +22,8 @@ const continuity = [
     ['Where is this project located? Just the city.', 'Denver'],
 ];
 
-const chicago = JSON.parse(readFileSync(new URL('../../infra/aws-gpu/chicago-questions.json', import.meta.url),'utf8'));
+const store = JSON.parse(readFileSync(process.env.PLUGABLE_JOURNEY_STORE
+    ? join(process.env.PLUGABLE_JOURNEY_STORE,'store-questions.json') : new URL('../../infra/aws-gpu/store-questions.json', import.meta.url),'utf8'));
 const normalize = text => text.toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1');
 const includesExpected = (value, expected) => {
     const tokens = normalize(value).match(/[a-z]+|\d+(?:\.\d+)?/g) || [];
@@ -30,8 +31,17 @@ const includesExpected = (value, expected) => {
     return expected.every(term => words.includes(' ' + term + ' '));
 };
 
+// PLUGABLE_JOURNEY_STORE: a folder made by `make_sample_store.py --seed N --out DIR`. The model then answers about
+// data it cannot have seen, from a file opened the way a customer opens theirs.
+const fresh = process.env.PLUGABLE_JOURNEY_STORE;
+const storeTables = source => ['--always-on-tables', ['customers','products','orders','order_items','returns']
+    .map(t => source + '::main.' + t).join(',')];
+export const storeArgs = fresh
+    ? ['--sqlite-file', join(resolve(fresh),'sample-store.db'), ...storeTables('sqlite-file')]
+    : ['--enable-demo-db','true', ...storeTables('embedded-demo')];
+
 export const journeys = {
-    Chicago: chicago.map(({question,expect}) => [question, [...new Set(expect.map(normalize))]]),
+    Store: store.map(({question,expect}) => [question, [...new Set(expect.map(normalize))]]),
     smoke: [['What is 17 plus 6? Reply with only the number.', '23']],
     continuity,
     quality: [
@@ -71,14 +81,14 @@ export function evaluate(suite, records) {
         const entry = records[index];
         const reply = entry?.reply?.replace(/<think>[\s\S]*?<\/think>/g,'').trim().replace(/\.$/, '').toLowerCase();
         const calls = entry?.tool_calls;
-        const verified = Array.isArray(calls) && (suite === 'Chicago'
+        const verified = Array.isArray(calls) && (suite === 'Store'
             ? calls.length > 0 && calls.every(c => c?.is_error === false) &&
               calls.some(c => ['sql_select','sqlite-sql'].includes(c.tool) &&
                   typeof c.result_summary === 'string' && includesExpected(c.result_summary,expected))
             : calls.length === 0);
         const valid = entry?.outcome === 'ok' && entry.question === question && entry.prompt_index === index &&
             !!entry.chat_id && !!entry.model && verified && !!reply;
-        const correct = valid && (suite === 'Chicago' ? includesExpected(reply,expected) : reply === expected.toLowerCase());
+        const correct = valid && (suite === 'Store' ? includesExpected(reply,expected) : reply === expected.toLowerCase());
         // A reply can arrive after the deadline but before the next watchdog poll.
         const durationMs = entry?.duration_ms;
         const onTime = Number.isSafeInteger(durationMs) && durationMs >= 0 && durationMs <= turnLimitMs;
@@ -149,20 +159,20 @@ export function launchArgs(work, suite, model) {
     const [first, ...rest] = journeys[suite].map(c => c[0]);
     // The app watches the entire launch, including model startup and every queued turn.
     // The application waits up to 630 seconds for schema indexing on a cold machine.
-    const startupSeconds = suite === 'Chicago' ? 810 : 360;
+    const startupSeconds = suite === 'Store' ? 810 : 360;
     const runSeconds = startupSeconds + 180 * journeys[suite].length;
     const args = ['--hidden','--ephemeral','--initial-prompt',first,'--reply-file',replies,'--exit-after-reply',
         '--reply-timeout-secs', String(runSeconds), '--chat-home', join(work, 'profile')];
     if (rest.length) args.push('--prompts-file',prompts);
     if (suite === 'continuity') args.push('--same-chat');
-    if (suite === 'Chicago') args.push('--enable-demo-db','true','--always-on-tables','embedded-demo::main.chicago_crimes');
+    if (suite === 'Store') args.push(...storeArgs);
     if (model) args.push('--model',model);
     return {args, rest, startupSeconds};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     const [, , executable, suite = 'smoke', model] = process.argv;
-    if (!executable || !Object.hasOwn(journeys, suite)) throw Error('Expected app executable, smoke|continuity|quality|Chicago and model alias');
+    if (!executable || !Object.hasOwn(journeys, suite)) throw Error('Expected app executable, smoke|continuity|quality|Store and model alias');
     const bin = resolve(executable);
     const hash = createHash('sha256');
     for await (const data of createReadStream(bin)) hash.update(data);
@@ -171,7 +181,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const replies = join(work, 'replies.jsonl');
     const prompts = join(work, 'questions.json');
     const cache = process.env.PLUGABLE_JOURNEY_EMBEDDING_CACHE;
-    const seed = !!cache && (suite === 'Chicago' || model === 'mlx-qwen3.5-4b');
+    const seed = !!cache && (suite === 'Store' || model === 'mlx-qwen3.5-4b');
     if (seed) {
         // Repeated launches need isolated profiles without copying hundreds of GB on APFS.
         cpSync(cache, join(work,'profile','data','models','fastembed'), {

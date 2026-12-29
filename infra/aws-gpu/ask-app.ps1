@@ -1,10 +1,10 @@
-# Run the INSTALLED app on the box with the Chicago crimes demo database attached, ask it one
+# Run the INSTALLED app on the box with the sample store database attached, ask it one
 # question through the app's own launch switches, wait for the app to FINISH answering (not a
 # fixed sleep), take a screenshot, and print timings. Runs on the box (fetched by commit hash).
 # Uses only the app's documented environment variables (CLI parity), so there are no
 # argument-quoting problems.
 #
-#   ask-app.ps1 -Question "How many crimes are in the chicago_crimes table?" -Model phi-4-mini-instruct -PutUrl <presigned S3 PUT>
+#   ask-app.ps1 -Question "How many orders are in the orders table?" -Model phi-4-mini-instruct -PutUrl <presigned S3 PUT>
 #   ask-app.ps1 -Warm -Model phi-4-mini-instruct        # launch once, wait until ready, no question
 #
 # -WaitSeconds is a ceiling, not a delay: the script returns as soon as the app logs that the
@@ -75,11 +75,11 @@ $promptLine = if ($Warm) { "" } else { "`$env:PLUGABLE_INITIAL_PROMPT = '$q'" }
 # Each question ends with a forced stop. Sharing crash counters across
 # independent launches can disable the GPU before the next question.
 Set-Content "$work\launch-ask.ps1" @"
-`$env:PLUGABLE_CHAT_HOME = "C:\gpu\chicago-$(New-Guid)"
+`$env:PLUGABLE_CHAT_HOME = "C:\gpu\store-$(New-Guid)"
 `$env:PLUGABLE_MODEL = '$Model'
 $promptLine
 `$env:PLUGABLE_ENABLE_DEMO_DB = 'true'
-`$env:PLUGABLE_ALWAYS_ON_TABLES = 'embedded-demo::main.chicago_crimes'
+`$env:PLUGABLE_ALWAYS_ON_TABLES = 'embedded-demo::main.customers,embedded-demo::main.products,embedded-demo::main.orders,embedded-demo::main.order_items,embedded-demo::main.returns'
 Remove-Item '$appOut', '$appErr' -ErrorAction SilentlyContinue
 Start-Process '$AppDir\plugable-chat.exe' -WorkingDirectory '$AppDir' -RedirectStandardOutput '$appOut' -RedirectStandardError '$appErr'
 "@

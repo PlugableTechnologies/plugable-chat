@@ -71,7 +71,7 @@ captures `smctl` output; treats `FAILED`/`Error :` as failure **even when smctl 
 2. Smoke test green for the chosen route on exe, DLL and MSI (one reviewer approval per dispatch).
 3. Add an early verify step after "Sign bundled native libraries" in `release.yml`, keep the final verify step.
 4. Tag `v0.1.0-rc1` (measure the optimized build time), verify the artifacts, install the **signed release-profile**
-   installer on a fresh box and rerun the lifecycle and Chicago checks.
+   installer on a fresh box and rerun the lifecycle and store checks.
 
 ## Troubleshooting
 - `exec: "signtool": executable file not found` + exit 0: see above; use `smctl healthcheck` and `smctl keypair ls` (secrets are

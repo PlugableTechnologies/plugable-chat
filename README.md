@@ -45,7 +45,7 @@ See [docs/release-signing.md](docs/release-signing.md#checking-a-download).
 ### Using the app
 
 The [user guide](docs/user-guide.md) walks through installing, the first start, choosing a model and asking questions about the
-built-in Chicago crimes demo database, using only the app's windows and buttons.
+built-in sample store database, using only the app's windows and buttons.
 
 ## For developers
 

@@ -48,6 +48,7 @@ run "cargo lockfile is consistent" bash -c "cargo metadata --locked --format-ver
 
 # 2. Frontend.
 # `npm run build` also regenerates the tracked icons; run its two real steps so the tree stays clean.
+run "sample store matches its script" python3 scripts/make_sample_store.py --check
 run "TypeScript check" npx tsc
 run "frontend production build" npx vite build
 run "frontend unit tests" npm run test:unit

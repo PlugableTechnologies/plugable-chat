@@ -7,6 +7,7 @@ import { SettingsEnvVarInput } from '../common/SettingsEnvVarInput';
 import { SettingsSwitch } from '../common/SettingsSwitch';
 import { SchemaRefreshStatusBar } from '../preview/SchemaRefreshStatusBar';
 import { useChatStore } from '../../../store/chat-store';
+import { SupportCopyButton } from '../../SupportCopyButton';
 import { describeDatabaseError } from '../../../store/chat/operations';
 import { dropResolvedErrors, isToolboxBlockedError, refreshSucceeded } from '../../../lib/database-errors';
 import type { SchemaRefreshProgress, SchemaRefreshStatus, SchemaRefreshError, SchemaRefreshResult } from '../types';
@@ -36,14 +37,15 @@ export function DatabasesTab({
     onRegisterSave,
     onSavingChange,
 }: DatabasesTabProps) {
-    const { settings, updateDatabaseToolboxConfig } = useSettingsStore();
-    const DEFAULT_TOOLBOX_COMMAND = '/opt/homebrew/bin/toolbox';
+    const { settings, updateDatabaseToolboxConfig, setActiveTab } = useSettingsStore();
     const DEFAULT_BIGQUERY_ARGS = ['--stdio', '--prebuilt', 'bigquery'];
     const [toolboxConfig, setToolboxConfig] = useState(settings?.database_toolbox || {
         enabled: false,
         sources: [],
     });
     const [saveError, setSaveError] = useState<string | null>(null);
+    // Downloaded only for these; the app reads SQLite files itself.
+    const needsToolbox = toolboxConfig.sources.some((s) => s.kind !== 'sqlite' && s.enabled && s.transport.type === 'stdio' && !s.command?.trim());
     const [refreshingSources, setRefreshingSources] = useState<Record<string, boolean>>({});
     const [refreshStatus, setRefreshStatus] = useState<SchemaRefreshStatus | null>(null);
     // Per-source errors from the last refresh attempt
@@ -91,17 +93,12 @@ export function DatabasesTab({
         };
     }, [loadToolboxInstallStatus]);
 
-    const installToolbox = useCallback(async (demoSourceIndex: number) => {
+    const installToolbox = useCallback(async () => {
         setToolboxInstalling(true);
         setToolboxInstallError(null);
         setToolboxInstallProgress(null);
         try {
-            const installedPath = await invoke<string>('install_toolbox');
-            setToolboxConfig(prev => {
-                const sources = [...prev.sources];
-                sources[demoSourceIndex] = { ...sources[demoSourceIndex], command: installedPath };
-                return { ...prev, sources };
-            });
+            await invoke<string>('install_toolbox');
             await loadToolboxInstallStatus();
         } catch (err: any) {
             setToolboxInstallError(err?.message || String(err));
@@ -146,27 +143,16 @@ export function DatabasesTab({
         const sanitizedSources = toolboxConfig.sources.map((src) => {
             const trimmedCommand = src.command?.trim() || '';
             const trimmedProject = src.project_id?.trim() || '';
-            const commandWithDefault =
-                src.transport.type === 'stdio' && !trimmedCommand
-                    ? DEFAULT_TOOLBOX_COMMAND
-                    : trimmedCommand;
-
             const argsWithDefault =
                 (src.args || []).filter(Boolean).length === 0 && src.kind === 'bigquery'
                     ? DEFAULT_BIGQUERY_ARGS
                     : (src.args || []).filter(Boolean);
 
-            const requiresCommand = src.enabled && src.transport.type === 'stdio';
             const requiresProject =
                 src.enabled &&
                 src.kind === 'bigquery' &&
                 !(trimmedProject || src.env?.BIGQUERY_PROJECT?.trim());
 
-            if (requiresCommand && !commandWithDefault) {
-                validationErrors.push(
-                    `${src.name || src.id}: command is required for stdio transport.`
-                );
-            }
             if (requiresProject) {
                 validationErrors.push(
                     `${src.name || src.id}: set Project ID or BIGQUERY_PROJECT env for BigQuery.`
@@ -175,7 +161,7 @@ export function DatabasesTab({
 
             return {
                 ...src,
-                command: commandWithDefault || null,
+                command: trimmedCommand || null,
                 args: argsWithDefault,
                 project_id: trimmedProject || undefined,
             };
@@ -193,7 +179,8 @@ export function DatabasesTab({
         };
         try {
             setToolboxConfig(sanitizedConfig);
-            await updateDatabaseToolboxConfig(sanitizedConfig);
+            const problems = await updateDatabaseToolboxConfig(sanitizedConfig);
+            if (problems.length) setSaveError(`Your settings are saved. ${problems.join(' ')}`);
             return true;
         } catch (err: any) {
             const message = err?.message || String(err);
@@ -298,29 +285,28 @@ export function DatabasesTab({
         <div className="space-y-6">
             <div>
                 <h3 className="text-lg font-medium text-gray-900">Database Sources</h3>
-                <p className="text-sm text-gray-500">Configure database MCP servers (stdio or HTTP).</p>
+                <p className="text-sm text-gray-500">Let the model read tables from a SQLite file or a database server.</p>
             </div>
 
             {!toolboxConfig.sources.some(s => s.id === 'embedded-demo') && (
                 <button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={async () => {
                     try {
-                        const source = await invoke<DatabaseSourceConfig>('prepare_chicago_sample');
+                        const source = await invoke<DatabaseSourceConfig>('prepare_sample_store');
                         setToolboxConfig(prev => prev.sources.some(s => s.id === source.id) ? prev :
                             { ...prev, sources: [source, ...prev.sources] });
                     } catch {
-                        setSaveError('Could not prepare the Chicago sample. Check the installation and try again.');
+                        setSaveError('Could not add the sample store. Reinstall Plugable Chat and try again.');
                     }
-                }}>Add Chicago sample</button>
+                }}>Add sample store</button>
             )}
 
             {saveError && (
                 <div className="database-config-error-alert flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                     <AlertCircle size={16} />
                     <div className="flex-1">
-                        <div className="font-semibold text-red-800">Schema refresh failed</div>
-                        <p className="text-xs text-red-700">
-                            Fix the MCP database configuration here and try again. Details: {saveError}
-                        </p>
+                        <div className="font-semibold text-red-800">Database problem</div>
+                        <p className="text-xs text-red-700 break-words">{saveError}</p>
+                        <SupportCopyButton shown={saveError} className="mt-2 !px-2 !py-0.5 !text-xs text-red-700" />
                     </div>
                 </div>
             )}
@@ -331,17 +317,71 @@ export function DatabasesTab({
 
             <div className="database-toolbox-toggle flex items-start gap-2 rounded-lg border border-gray-200 bg-white px-4 py-3">
                 <SettingsSwitch
-                    label="Enable Database Toolbox"
+                    label="Use databases"
                     checked={toolboxConfig.enabled}
                     onChange={(enabled) => setToolboxConfig(prev => ({ ...prev, enabled }))}
                 />
                 <div>
-                    <div className="text-sm font-medium text-gray-900">Enable Database Toolbox</div>
+                    <div className="text-sm font-medium text-gray-900">Use databases</div>
                     <div className="text-xs text-gray-500">
-                        Required for schema refresh and SQL execution via the MCP toolbox.
+                        While this is off, the model cannot see or read any database below.
                     </div>
                 </div>
             </div>
+
+            {toolboxOp?.state === 'active' && (
+                <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+                    <p>Downloading the database toolbox{toolboxOp.percent !== undefined ? ` (${toolboxOp.percent}%)` : ''}{toolboxOp.file ? `: ${toolboxOp.file}` : ''}</p>
+                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/10">
+                        <div className="h-full bg-blue-500 transition-all" style={{ width: `${toolboxOp.percent ?? 0}%` }} />
+                    </div>
+                </div>
+            )}
+            {toolboxOp?.state === 'error' && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800" role="alert">
+                    <p className="break-words">Toolbox download failed: {toolboxOp.message}</p>
+                    <p className="mt-1">Use the download button below to try again.</p>
+                    <SupportCopyButton shown={`Toolbox download failed: ${toolboxOp.message}`} className="mt-1 !px-2 !py-0.5 !text-xs" />
+                </div>
+            )}
+            {embeddingOp?.state === 'error' && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800" role="alert">
+                    Schema refresh needs the embedding model, which failed to load. Use Retry in the status bar at the top of the window.
+                </div>
+            )}
+            {toolboxInstallStatus && !toolboxInstallStatus.toolbox_path && needsToolbox && (
+                <div className="demo-toolbox-install rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 space-y-2">
+                    <p>
+                        BigQuery, PostgreSQL, MySQL and Spanner need Google's Database Toolbox, which is not on this computer. SQLite files do not.
+                    </p>
+                    {toolboxInstallStatus.download_supported ? (
+                        <div className="flex items-center gap-3">
+                            <button
+                                onClick={() => installToolbox()}
+                                disabled={toolboxInstalling}
+                                className="inline-flex items-center gap-1.5 rounded-md bg-amber-600 px-3 py-1.5 font-medium text-white hover:bg-amber-700 disabled:opacity-60"
+                            >
+                                {toolboxInstalling && <Loader2 size={12} className="animate-spin" />}
+                                Download toolbox v{toolboxInstallStatus.pinned_version}
+                                {toolboxInstallStatus.download_size_bytes
+                                    ? ` (${Math.round(toolboxInstallStatus.download_size_bytes / 1_000_000)} MB)`
+                                    : ''}
+                            </button>
+                            {toolboxInstalling && toolboxInstallProgress && toolboxInstallProgress.total_bytes > 0 && (
+                                <span>
+                                    {Math.min(100, Math.floor(toolboxInstallProgress.downloaded_bytes * 100 / toolboxInstallProgress.total_bytes))}%
+                                </span>
+                            )}
+                        </div>
+                    ) : (
+                        <p>No download is available for this platform; install it and set the Command below.</p>
+                    )}
+                    {toolboxInstallError && <><p className="text-red-700 break-words">{toolboxInstallError}</p><SupportCopyButton shown={toolboxInstallError} className="!px-2 !py-0.5 !text-xs" /></>}
+                    <p className="text-[10px] text-amber-800">
+                        One-time download from Google's release storage, verified against a pinned SHA-256 before use.
+                    </p>
+                </div>
+            )}
 
             <div className="space-y-4">
                 {toolboxConfig.sources.map((source, idx) => (
@@ -394,7 +434,7 @@ export function DatabasesTab({
                                         onClick={() => handleRefreshSchemas(source.id)}
                                         disabled={refreshingSources[source.id] || !toolboxConfig.enabled}
                                         className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-medium rounded bg-blue-50 text-blue-600 hover:bg-blue-100 disabled:opacity-50 transition-colors"
-                                        title={toolboxConfig.enabled ? 'Refresh table schemas from this database' : 'Turn on the Database Toolbox first'}
+                                        title={toolboxConfig.enabled ? 'Refresh table schemas from this database' : 'Turn on Use databases first'}
                                     >
                                         {refreshingSources[source.id] ? (
                                             <Loader2 size={12} className="animate-spin" />
@@ -413,7 +453,7 @@ export function DatabasesTab({
                         </div>
 
                         {source.enabled && !toolboxConfig.enabled && (
-                            <p className="text-xs text-amber-700">The Database Toolbox is off, so this source cannot be refreshed or queried. Turn it on above and save.</p>
+                            <p className="text-xs text-amber-700">Use databases is off, so this source cannot be refreshed or queried. Turn it on above and save.</p>
                         )}
 
                         {/* Per-source error display */}
@@ -421,7 +461,7 @@ export function DatabasesTab({
                             <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm">
                                 <AlertCircle className="text-red-500 flex-shrink-0 mt-0.5" size={14} />
                                 <div className="flex-1 min-w-0">
-                                    <div className="font-medium text-red-800 text-xs">Schema refresh failed</div>
+                                    <div className="font-medium text-red-800 text-xs">Could not read this database</div>
                                     <p className="text-xs text-red-700 break-words">{describeDatabaseError(sourceErrors[source.id].error)}</p>
                                     {describeDatabaseError(sourceErrors[source.id].error) !== sourceErrors[source.id].error && (
                                         <p className="text-[10px] text-red-600 mt-1 break-words">{sourceErrors[source.id].error}</p>
@@ -436,17 +476,7 @@ export function DatabasesTab({
                                     {sourceErrors[source.id].details && (
                                         <p className="text-[10px] text-red-600 mt-1 break-words">{sourceErrors[source.id].details}</p>
                                     )}
-                                    {sourceErrors[source.id].error.includes('not connected') && (
-                                        <p className="text-[10px] text-red-600 mt-1">
-                                            Tip: Make sure the toolbox command path is correct and the binary exists.
-                                            Save settings first, then try refreshing again.
-                                        </p>
-                                    )}
-                                    {sourceErrors[source.id].error.includes('No command specified') && (
-                                        <p className="text-[10px] text-red-600 mt-1">
-                                            Tip: Set the path to your MCP toolbox binary (e.g., /opt/homebrew/bin/toolbox).
-                                        </p>
-                                    )}
+                                    <SupportCopyButton shown={`${source.name}: ${sourceErrors[source.id].error}`} className="mt-1.5 ml-2 !px-2 !py-0.5 !text-[11px] text-red-700" />
                                 </div>
                                 <button
                                     onClick={() => setSourceErrors(prev => {
@@ -461,95 +491,15 @@ export function DatabasesTab({
                             </div>
                         )}
 
-                        {/* Show description and simplified config for embedded demo sources */}
                         {source.id === 'embedded-demo' && (
-                            <div className="space-y-3">
-                                <div className="text-sm text-gray-600 bg-green-50 rounded-lg p-3 border border-green-100">
-                                    <p className="font-medium text-green-800 mb-1">Built-in Demo Database</p>
-                                    <p className="text-xs text-green-700">
-                                        Chicago Crimes dataset (2025) with about 227,000 records. Uses the Google MCP Database Toolbox for SQLite access.
-                                        Download the toolbox (or set the path to an existing binary below), enable this source, and click "Refresh" to cache the schema.
-                                    </p>
-                                </div>
-                                {toolboxOp?.state === 'active' && (
-                                    <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
-                                        <p>Downloading the database toolbox{toolboxOp.percent !== undefined ? ` (${toolboxOp.percent}%)` : ''}{toolboxOp.file ? `: ${toolboxOp.file}` : ''}</p>
-                                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/10">
-                                            <div className="h-full bg-blue-500 transition-all" style={{ width: `${toolboxOp.percent ?? 0}%` }} />
-                                        </div>
-                                    </div>
-                                )}
-                                {toolboxOp?.state === 'error' && (
-                                    <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800" role="alert">
-                                        <p className="break-words">Toolbox download failed: {toolboxOp.message}</p>
-                                        <p className="mt-1">Use the download button below to try again.</p>
-                                    </div>
-                                )}
-                                {embeddingOp?.state === 'error' && (
-                                    <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800" role="alert">
-                                        Schema refresh needs the embedding model, which failed to load. Use Retry in the status bar at the top of the window.
-                                    </div>
-                                )}
-                                {toolboxInstallStatus && !toolboxInstallStatus.toolbox_path && !source.command?.trim() && (
-                                    <div className="demo-toolbox-install rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 space-y-2">
-                                        <p>
-                                            The demo database needs the MCP Database Toolbox, which is not installed on this machine.
-                                        </p>
-                                        {toolboxInstallStatus.download_supported ? (
-                                            <div className="flex items-center gap-3">
-                                                <button
-                                                    onClick={() => installToolbox(idx)}
-                                                    disabled={toolboxInstalling}
-                                                    className="inline-flex items-center gap-1.5 rounded-md bg-amber-600 px-3 py-1.5 font-medium text-white hover:bg-amber-700 disabled:opacity-60"
-                                                >
-                                                    {toolboxInstalling && <Loader2 size={12} className="animate-spin" />}
-                                                    Download toolbox v{toolboxInstallStatus.pinned_version}
-                                                    {toolboxInstallStatus.download_size_bytes
-                                                        ? ` (${Math.round(toolboxInstallStatus.download_size_bytes / 1_000_000)} MB)`
-                                                        : ''}
-                                                </button>
-                                                {toolboxInstalling && toolboxInstallProgress && toolboxInstallProgress.total_bytes > 0 && (
-                                                    <span>
-                                                        {Math.min(100, Math.floor(toolboxInstallProgress.downloaded_bytes * 100 / toolboxInstallProgress.total_bytes))}%
-                                                    </span>
-                                                )}
-                                            </div>
-                                        ) : (
-                                            <p>No download is available for this platform; install it manually and set the path below.</p>
-                                        )}
-                                        {toolboxInstallError && <p className="text-red-700 break-words">{toolboxInstallError}</p>}
-                                        <p className="text-[10px] text-amber-800">
-                                            One-time download from Google's release storage, verified against a pinned SHA-256 before use.
-                                        </p>
-                                    </div>
-                                )}
-                                <div>
-                                    <label className="block text-xs font-medium text-gray-700 mb-1.5">
-                                        Toolbox Binary Path <span className="text-red-500">*</span>
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={source.command || ''}
-                                        onChange={(e) => updateSource(idx, { command: e.target.value })}
-                                        placeholder="/opt/homebrew/bin/toolbox"
-                                        className={`w-full text-sm rounded-md shadow-sm focus:ring-1 ${
-                                            source.enabled && !(source.command?.trim())
-                                                ? 'border-red-300 focus:border-red-500 focus:ring-red-500'
-                                                : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500'
-                                        }`}
-                                    />
-                                    <p className="text-[11px] text-gray-500 mt-1">
-                                        Path to the Google MCP Database Toolbox binary. Install from{' '}
-                                        <a href="https://github.com/googleapis/genai-toolbox" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
-                                            googleapis/genai-toolbox
-                                        </a>
-                                    </p>
-                                </div>
+                            <div className="text-xs text-green-800 bg-green-50 rounded-lg p-3 border border-green-100">
+                                A made-up online store with 5,000 orders, for trying questions such as "Which city has the most customers?"
+                                Turn it on, then click Refresh.
                             </div>
                         )}
 
                         {/* Hide transport/command config for non-embedded sources */}
-                        {source.id !== 'embedded-demo' && (
+                        {source.id !== 'embedded-demo' && (source.kind !== 'sqlite' || source.transport.type === 'http' || !!source.command?.trim()) && (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
                                     <label className="block text-xs font-medium text-gray-700 mb-1.5">Transport</label>
@@ -606,7 +556,15 @@ export function DatabasesTab({
                                 </div>
                             )}
 
-                        {source.transport.type === 'stdio' && source.id !== 'embedded-demo' && (
+                        {source.kind === 'sqlite' && source.id !== 'embedded-demo' && !source.command?.trim() && (
+                            <p className="text-xs text-gray-600">
+                                {source.args.length || source.env.SQLITE_DATABASE
+                                    ? 'Plugable Chat reads this file directly and cannot change it.'
+                                    : 'No file is chosen. Use Sources > Open SQLite file, then remove this entry.'}
+                            </p>
+                        )}
+
+                        {source.transport.type === 'stdio' && source.id !== 'embedded-demo' && (source.kind !== 'sqlite' || !!source.command?.trim()) && (
                             <>
                                 <div>
                                     <label className="block text-xs font-medium text-gray-700 mb-1.5">Command</label>
@@ -614,12 +572,8 @@ export function DatabasesTab({
                                         type="text"
                                         value={source.command || ''}
                                         onChange={(e) => updateSource(idx, { command: e.target.value })}
-                                        placeholder="/opt/homebrew/bin/toolbox"
-                                        className={`w-full text-sm rounded-md shadow-sm focus:ring-1 ${
-                                            source.enabled && source.transport.type === 'stdio' && !(source.command?.trim())
-                                                ? 'border-red-300 focus:border-red-500 focus:ring-red-500'
-                                                : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500'
-                                        }`}
+                                        placeholder="Blank uses the Database Toolbox downloaded by the app"
+                                        className="w-full text-sm rounded-md shadow-sm focus:ring-1 border-gray-300 focus:border-blue-500 focus:ring-blue-500"
                                     />
                                 </div>
                                 <div>
@@ -718,11 +672,11 @@ export function DatabasesTab({
                         Add MySQL
                     </button>
                     <button
-                        onClick={() => addSource('sqlite')}
+                        onClick={() => setActiveTab('sources')}
                         className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100"
                     >
                         <Plus size={16} />
-                        Add SQLite
+                        Open SQLite file
                     </button>
                     <button
                         onClick={() => addSource('spanner')}

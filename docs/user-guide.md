@@ -1,6 +1,6 @@
 # Plugable Chat user guide
 
-This guide covers installing the app and asking questions about the built-in demo database. It uses only the app's windows and
+This guide covers installing the app and asking questions about the built-in sample database. It uses only the app's windows and
 buttons. Steps are marked **Tested** when they were checked on a real Windows machine with an NVIDIA A10G graphics card, and
 **Not yet tested** when the steps come from the app's design and have not been checked on a real machine.
 
@@ -37,8 +37,8 @@ about 2.5 minutes after the first start; on some computers it takes longer, up t
 
 ## 3. Choose a model
 
-**Tested** for the two models listed. The app starts with **qwen3.5-4b**, which answered all seven of the demo questions below
-correctly. **Phi-4-mini** is a lighter alternative that answered six of the seven correctly (the seventh was not checked).
+**Tested** for the two models listed. The app starts with **qwen3.5-4b**, which answered all seven questions about the previous sample
+database correctly. **Phi-4-mini** is a lighter alternative that answered six of the seven correctly (the seventh was not checked).
 
 - The **Model** box at the top of the window shows the model in use. The green **Tools** label means this model can use tools, which
   it needs in order to look things up in a database.
@@ -87,37 +87,29 @@ To switch back, choose **Use local model** in **Tools**. The app remembers the l
 
 **Settings → Advanced** controls the theme and developer mode. Developer mode exposes prompts and reasoning that can contain private information.
 
-## 5. Ask questions about the demo database
+## 5. Ask questions about the sample store
 
-Plugable Chat includes a sample database of Chicago crime reports (about 227,000 rows) so you can see how it answers
-questions from data.
+**Not yet tested** on a real Windows machine since the sample changed.
 
-1. Click **Try sample data** in a new chat. Click **Add Chicago sample** if the sample is absent.
-2. Turn on **Enable Database Toolbox**.
-3. If a yellow notice says the toolbox is missing, click **Download toolbox** (about 216 MB). The app checks the file against a
-   known checksum. (The download button was not checked on a real machine; the demo database itself, with the toolbox in place,
-   was.)
-4. In the **Built-in Demo Database** box, turn the source on, then click **Refresh** so the app learns the table's columns.
-5. Close Settings, click **New Chat**, and ask:
+Plugable Chat includes a small made-up online store (400 customers, 5,000 orders) so you can see how it answers questions
+from data. Nothing extra is downloaded.
+
+1. Click **Try sample data** in a new chat, then **Add sample store**.
+2. Turn on **Use databases**, and turn the sample store on.
+3. Click **Refresh** so the app learns the tables.
+4. Close Settings, click **New Chat**, and ask:
 
 | Question | The app should answer |
 |---|---|
-| How many crimes are in the chicago_crimes table? | 227,299 |
-| What are the top 3 primary types of crime by number of incidents? | THEFT 52,813; BATTERY 41,130; CRIMINAL DAMAGE 25,135 |
-| How many crimes resulted in an arrest? | 36,070 |
-| Which community area has the most crimes, and how many? | Austin, 11,358 |
-| How many homicides were there? | 407 |
-| How many crimes involved a gun? | 18,608 |
-| Which month had the most crimes? | July, 22,561 |
+| How many orders are in the orders table? | 5,000 |
+| What are the top 3 product categories by units sold, and how many units each? | monitors 8,247; Docking Stations 5,955; Desk lamps 4,140 |
+| How many customers have no email address? | 52 |
+| Which city has the most customers, and how many? | Portland, 122 |
 
 Each answer first shows a line such as **1 tool call**. Click it to see the database lookup and its result table, which is
 where the numbers come from.
 
-![The app answering how many crimes are in the table](images/chat-total-crimes.png)
-
-![The app listing the top three crime types](images/chat-top-types.png)
-
-![The app finding the busiest month](images/chat-busiest-month.png)
+To use your own data, open **Settings > Sources** and click **Open SQLite file**. The app reads the file and cannot change it.
 
 ## 6. If something goes wrong
 

@@ -35,7 +35,7 @@ bash mac-mlx/stage-app.sh target/debug/bundle/macos/plugable-chat.app \
 ```bash
 bin="$app/Contents/MacOS/plugable-chat"
 model=mlx-qwen3.5-4b
-for suite in smoke continuity quality Chicago; do
+for suite in smoke continuity quality Store; do
   node scripts/ci/desktop-journeys.mjs "$bin" "$suite" "$model" || exit 1
 done
 node scripts/ci/desktop-mlx-mcp.mjs "$bin"
@@ -48,5 +48,5 @@ timeout -k 30 10800 caffeinate -i node scripts/ci/desktop-endurance.mjs "$bin" "
 - With the helper present the Mac app defaults to MLX. An explicit Foundry model selects the comparison provider at launch. Remove the separate test app to return to the ordinary build. Test profiles and downloaded weights are separate from the bundle.
 - The managed worker loads the local snapshot, limits input to 16,384 tokens, streams generated text and discards reasoning events. Cancellation stops the process. The next request starts a clean worker. Long generations can still hit a token or time limit.
 - Rust recognizes a limited grammar of exact decimal operations, discounts, pack sizes and inventory changes. It declines ambiguous, overflowing or inexact calculations. A model answer outside this grammar is unverified.
-- The optimized SQL path is for aggregate requests on the selected Chicago sample alone. The model receives its schema and category spellings. The existing query path executes the SQL. Small successful results are rendered directly. The evidence shows what the query returned. It cannot prove the query matched the user's intent.
+- The sample database has no special path: the worker answers about it through the same tool calls as any other source. The evidence shows what a query returned. It cannot prove the query matched the user's intent.
 - The native driver launches hidden app processes, records actual replies and checks tool evidence. Endurance repeats launches using fresh profiles. It does not test a single two-hour resident worker, sleep, the entire visible UI, customer databases, live OAuth or distribution signatures.

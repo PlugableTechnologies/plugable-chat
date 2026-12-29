@@ -10,7 +10,8 @@ import { useSettingsStore } from "./store/settings-store";
 import { AlertTriangle, X } from "lucide-react";
 import { formatBytes } from "./store/chat/operations";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { groupByTrust, EXPERIMENTAL_SECTION_TITLE, VERIFIED_SECTION_TITLE } from "./lib/verified-models";
+import { groupByTrust, isVerifiedModel, trustNote, EXPERIMENTAL_SECTION_TITLE, VERIFIED_SECTION_TITLE } from "./lib/verified-models";
+import { SupportCopyButton } from "./components/SupportCopyButton";
 import { listen } from "@tauri-apps/api/event";
 import { asSettingsTab, directToolOptionValue, parseDirectToolOptionValue, toolFromLabel } from "./lib/direct-tools";
 
@@ -96,6 +97,7 @@ function ErrorBanner() {
       <div className="flex items-center gap-3">
         <AlertTriangle className="text-red-600" size={20} />
         <span className="font-medium text-sm">{backendError}</span>
+        <SupportCopyButton shown={backendError} />
       </div>
       <button
         onClick={clearError}
@@ -631,6 +633,19 @@ function App() {
                       {directTools.map(tool => <option key={directToolOptionValue(tool)} value={directToolOptionValue(tool)} title={tool.description ?? undefined}>{tool.label}</option>)}
                     </select>
                   </label>}
+                  {modelsSelectable && !activeDirectTool && !isVerifiedModel(currentModel) && (() => {
+                    const tested = groupByTrust(cachedModels, (m) => m.model_id).verified[0];
+                    return (
+                      <span className="app-model-untested text-[11px] text-amber-700">
+                        {trustNote(currentModel)}{' '}
+                        <button className="underline" onClick={() => {
+                          if (tested) { void loadModel(tested.model_id); return; }
+                          useSettingsStore.getState().setActiveTab('models');
+                          useSettingsStore.getState().openSettings();
+                        }}>{tested ? `Use ${tested.alias}` : 'Get the tested model'}</button>
+                      </span>
+                    );
+                  })()}
                   {hasToolCalling && !activeDirectTool && modelsSelectable && (
                     <button 
                       onClick={() => {

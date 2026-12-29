@@ -1,7 +1,7 @@
 //! Models Plugable has tested end to end, and how the rest are treated.
 //!
-//! A model is "verified" when the release gate (the Chicago questions on a real GPU box, see
-//! `docs/gpu-validation.md` and `infra/aws-gpu/chicago-questions.json`) has run it through the
+//! A model is "verified" when the release gate (the store questions on a real GPU box, see
+//! `docs/gpu-validation.md` and `infra/aws-gpu/store-questions.json`) has run it through the
 //! installed app. Everything else still works if the runtime can load it, but the picker shows it
 //! under "Experimental (not tested by Plugable)" with a warning, and the automatic fallback
 //! (`startup_model_selection::any_compatible`) prefers verified models.
@@ -68,10 +68,12 @@ fn version_of(model_lower: &str) -> Option<&str> {
 
 pub fn model_trust(model_id: &str) -> ModelTrust {
     let lower = model_id.trim().to_lowercase();
+    // The Mac build of a tested model; the Mac release checks run it under this name.
+    let lower = lower.strip_prefix("mlx-").unwrap_or(&lower);
     // Variant ids may start with a publisher or display prefix; try the name as given first.
-    match VERIFIED_MODELS.iter().find(|v| family_matches(&lower, v.id)) {
+    match VERIFIED_MODELS.iter().find(|v| family_matches(lower, v.id)) {
         None => ModelTrust::Experimental,
-        Some(v) => match version_of(&lower) {
+        Some(v) => match version_of(lower) {
             Some(ver) if !v.tested_versions.contains(&ver) => ModelTrust::VerifiedNewBuild,
             _ => ModelTrust::Verified,
         },
@@ -87,13 +89,13 @@ mod tests {
     use super::*;
 
     const GATE_DOC: &str = include_str!("../../docs/gpu-validation.md");
-    const GATE_QUESTIONS: &str = include_str!("../../infra/aws-gpu/chicago-questions.json");
+    const GATE_QUESTIONS: &str = include_str!("../../infra/aws-gpu/store-questions.json");
     const FRONTEND_MIRROR: &str = include_str!("../../src/lib/verified-models.ts");
 
     #[test]
     fn gate_question_list_is_not_empty() {
         let questions: Vec<serde_json::Value> = serde_json::from_str(GATE_QUESTIONS).expect("questions json");
-        assert!(questions.len() >= 7, "the release gate asks the 7 Chicago questions");
+        assert!(questions.len() >= 8, "the release gate asks the 8 store questions");
     }
 
     /// The question list is model-independent, so a verified model is "gate-covered" when the gate
@@ -134,6 +136,7 @@ mod tests {
 
     #[test]
     fn trust_levels() {
+        assert_eq!(model_trust(crate::local_answers::MODEL), ModelTrust::Verified);
         assert_eq!(model_trust("qwen3.5-4b"), ModelTrust::Verified);
         assert_eq!(model_trust("qwen3.5-4b-cuda-gpu:4"), ModelTrust::Verified);
         assert_eq!(model_trust("Phi-4-mini-instruct-cuda-gpu:5"), ModelTrust::Verified);

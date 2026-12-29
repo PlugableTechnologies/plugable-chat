@@ -89,46 +89,6 @@ fn format_number(n: i128) -> String {
         .to_string()
 }
 
-pub fn render_rows(raw: &str) -> Option<String> {
-    let result: serde_json::Value = serde_json::from_str(raw).ok()?;
-    let columns = result["columns"].as_array()?;
-    let rows = result["rows"].as_array()?;
-    if columns.is_empty()
-        || rows.is_empty()
-        || rows.len() > 20
-        || result["success"] != true
-        || !result["error"].is_null()
-        || result["row_count"].as_u64()? != rows.len() as u64
-    {
-        return None;
-    }
-    let mut text = String::new();
-    for row in rows {
-        let cells = row.as_array()?;
-        if cells.len() != columns.len() {
-            return None;
-        }
-        let mut fields = Vec::new();
-        for (c, v) in columns.iter().zip(cells) {
-            let value = match v {
-                serde_json::Value::String(s) => s.clone(),
-                _ => v.to_string(),
-            };
-            let label = c.as_str()?;
-            if label.is_empty()
-                || label.contains(['<', '>', '\n', '\r', '[', ']'])
-                || value.contains(['<', '>', '\n', '\r', '[', ']'])
-            {
-                return None;
-            }
-            fields.push(format!("{}: {}", label, value));
-        }
-        text.push_str(&fields.join(" · "));
-        text.push('\n');
-    }
-    (text.len() <= 4000).then(|| text.trim_end().to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,56 +125,6 @@ mod tests {
             assert_eq!(arithmetic(text), None);
         }
     }
-    #[test]
-    fn result_needs_matching_cells() {
-        assert_eq!(
-            render_rows(
-                r#"{"success":true,"row_count":1,"columns":["area","count"],"rows":[["West",31]]}"#
-            )
-            .unwrap(),
-            "area: West · count: 31"
-        );
-        assert!(render_rows(r#"{"columns":["area"],"rows":[["West",31]]}"#).is_none());
-    }
 }
 
 pub const MODEL: &str = "mlx-qwen3.5-4b";
-
-pub fn is_demo(source: &str, table: &str) -> bool {
-    source == crate::demo_schema::EMBEDDED_DEMO_SOURCE_ID
-        && table == crate::demo_schema::CHICAGO_CRIMES_TABLE_FQ_NAME
-}
-
-pub fn aggregate_request(question: &str) -> bool {
-    static AGG: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)\b(how many|count|total|most|least|fewest|top|average|sum|group by)\b")
-            .unwrap()
-    });
-    AGG.is_match(question)
-}
-
-pub fn clean_query(text: &str) -> &str {
-    let s = text.trim();
-    s.strip_prefix("```sql")
-        .or_else(|| s.strip_prefix("```"))
-        .unwrap_or(s)
-        .trim_end_matches("```")
-        .trim()
-}
-
-pub fn query_messages(question: &str) -> Vec<crate::protocol::ChatMessage> {
-    // This vocabulary belongs to the bundled dataset only. Never enumerate customer columns without consent.
-    let categories="ARSON, ASSAULT, BATTERY, BURGLARY, CONCEALED CARRY LICENSE VIOLATION, CRIMINAL DAMAGE, CRIMINAL SEXUAL ASSAULT, CRIMINAL TRESPASS, DECEPTIVE PRACTICE, GAMBLING, HOMICIDE, HUMAN TRAFFICKING, INTERFERENCE WITH PUBLIC OFFICER, INTIMIDATION, KIDNAPPING, LIQUOR LAW VIOLATION, MOTOR VEHICLE THEFT, NARCOTICS, NON-CRIMINAL, OBSCENITY, OFFENSE INVOLVING CHILDREN, OTHER NARCOTIC VIOLATION, OTHER OFFENSE, PROSTITUTION, PUBLIC INDECENCY, PUBLIC PEACE VIOLATION, ROBBERY, SEX OFFENSE, STALKING, THEFT, WEAPONS VIOLATION";
-    let schema = crate::demo_schema::CHICAGO_CRIMES_CREATE_TABLE;
-    let prompt=format!("Return only a single read-only SQLite SELECT for this question. Use this schema: {schema}\nAllowed primary_type values: {categories}. For counts, use COUNT(*) with a WHERE filter for the requested category. Match the exact stored spelling of each category. Boolean fields use 1 for true, 0 for false. For a community area report its name. Use the dedicated gun field for gun involvement. Include counts in grouped results. Output raw SQL only.");
-    [("system", prompt), ("user", question.to_string())]
-        .into_iter()
-        .map(|(role, content)| crate::protocol::ChatMessage {
-            role: role.to_string(),
-            content,
-            system_prompt: None,
-            tool_calls: None,
-            tool_call_id: None,
-        })
-        .collect()
-}

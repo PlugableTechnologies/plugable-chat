@@ -5,7 +5,7 @@ import { journeys, evaluate, drive, launchArgs, containsRequest } from './deskto
 test('native log checks reject prompts and structured chat requests without echoing them', () => {
     assert.equal(containsRequest('[gpu] provider registered','continuity'),false);
     assert.equal(containsRequest('Core: ' + journeys.continuity[2][0],'continuity'),true);
-    assert.equal(containsRequest('Data:{"OpenAICreateRequest":{}}','Chicago'),true);
+    assert.equal(containsRequest('Data:{"OpenAICreateRequest":{}}','Store'),true);
 });
 
 const fixture = suite => journeys[suite].map(([question,reply],prompt_index) => ({
@@ -58,7 +58,7 @@ test('the installed journey ledger rejects omissions, retries, duplicate evidenc
         const metrics = {
             'MODEL-03': {correct:10, completed:10, conversations:1},
             'MODEL-04': {correct:48, completed:50, fabricatedResults:0, toolCalls:0},
-            'MODEL-05': {correct:7, completed:7, fabricatedResults:0, modelRole:'recommended', model:'fixture'},
+            'MODEL-05': {correct:8, completed:8, fabricatedResults:0, modelRole:'recommended', model:'fixture'},
             'SOAK-01': {durationSeconds:1800, crashes:0, stalls:0},
         };
         const results = {};
@@ -87,31 +87,31 @@ test('the installed journey ledger rejects omissions, retries, duplicate evidenc
     assert.equal(gaps(commit, ledger).length, 9);
 });
 
-test('Chicago requires all seven answers and supporting numeric values from a successful SQL tool', () => {
-    const rows = fixture('Chicago');
-    assert.equal(rows.length, 7);
+test('Store requires every answer and supporting values from a successful SQL tool', () => {
+    const rows = fixture('Store');
+    assert.equal(rows.length, 8);
     for (const row of rows) {
         row.reply = row.reply.join(' ');
         row.tool_calls = [{ tool:'sql_select', is_error:false, result_summary:row.reply }];
     }
-    assert.equal(evaluate('Chicago', rows).pass,true);
-    const area = rows[3];
-    const supported = area.reply;
-    area.reply = 'Near North Side with 11,358 crimes';
-    assert.equal(evaluate('Chicago',rows).pass,false);
-    area.reply = supported;
-    area.tool_calls[0].result_summary = 'community_area: 25, count: 11358';
-    assert.equal(evaluate('Chicago',rows).pass,false);
-    area.tool_calls[0].result_summary = supported;
-    rows[0].reply = '227,299';
-    assert.equal(evaluate('Chicago', rows).pass,true);
-    rows[1].reply = 'theft battery criminal damage';
-    assert.equal(evaluate('Chicago',rows).pass,false);
+    assert.equal(evaluate('Store', rows).pass,true);
+    const city = rows[3];
+    const supported = city.reply;
+    city.reply = 'Tucson with 122 customers';
+    assert.equal(evaluate('Store',rows).pass,false);
+    city.reply = supported;
+    city.tool_calls[0].result_summary = 'count: 122';
+    assert.equal(evaluate('Store',rows).pass,false);
+    city.tool_calls[0].result_summary = supported;
+    rows[0].reply = '5,000';
+    assert.equal(evaluate('Store', rows).pass,true);
+    rows[1].reply = 'monitors docking stations desk lamps';
+    assert.equal(evaluate('Store',rows).pass,false, 'names without the units');
     rows[1].reply = rows[1].tool_calls[0].result_summary;
-    rows[4].tool_calls[0].result_summary = '1407';
-    assert.equal(evaluate('Chicago',rows).pass,false);
+    rows[4].tool_calls[0].result_summary = '1261';
+    assert.equal(evaluate('Store',rows).pass,false, 'a longer number is not a match');
     rows[4].tool_calls = [];
-    assert.equal(evaluate('Chicago',rows).pass,false);
+    assert.equal(evaluate('Store',rows).pass,false);
 });
 
 test('a stalled native process fails after the last completed turn', async () => {
@@ -130,7 +130,7 @@ test('the desktop driver runs each suite hidden with a dedicated recorder and pr
         assert.ok(args.includes('--reply-file'));
         assert.ok(args.includes('--chat-home'));
         assert.deepEqual([args[args.indexOf('--initial-prompt') + 1], ...rest], journeys[suite].map(row => row[0]));
-        assert.equal(args.includes('--enable-demo-db'), suite === 'Chicago');
+        assert.equal(args.includes('--enable-demo-db'), suite === 'Store');
         assert.equal(args.includes('--same-chat'), suite === 'continuity');
     }
 });
@@ -153,7 +153,7 @@ test('endurance verifies the native answers, model, process and binary on every 
 });
 
 test('endurance requires 30 minutes, unique evidence and a full mix without failed attempts', () => {
-    const runs = ['continuity','quality','Chicago'].map(suite => ({suite,evidence:suite,pass:true}));
+    const runs = ['continuity','quality','Store'].map(suite => ({suite,evidence:suite,pass:true}));
     assert.equal(complete(runs,1800),true);
     assert.equal(complete(runs,1799),false);
     assert.equal(complete(runs.slice(0,2),8000),false);

@@ -1,0 +1,12 @@
+[
+  "How many orders are in the orders table?",
+  "And how many of those were cancelled?",
+  "What are the top 5 product categories by units sold?",
+  "Of those, which has the highest revenue? Revenue is quantity times unit_price.",
+  "Which city has the most customers?",
+  "How many orders did customers from there place in 2025?",
+  "Break that down by order status, top 3 only.",
+  "What was the most common return reason overall?",
+  "Which month of 2025 had the most orders?",
+  "Summarize what we've learned about the data in three bullet points."
+]

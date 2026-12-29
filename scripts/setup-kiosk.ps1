@@ -317,7 +317,7 @@ function Copy-TauriBinaryToKiosk {
     
     # Copy any resource directories that Tauri bundles
     # These are typically specified in tauri.conf.json under bundle.resources
-    $resourceDirs = @("test-data", "resources", "assets")
+    $resourceDirs = @("sample-data", "resources", "assets")
     foreach ($resDir in $resourceDirs) {
         $srcResDir = Join-Path $ReleaseDir $resDir
         if (Test-Path $srcResDir) {

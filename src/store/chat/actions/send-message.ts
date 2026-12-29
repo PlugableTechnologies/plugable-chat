@@ -9,7 +9,7 @@ import {
 import { buildFollowUp, takeNextLaunchPrompt } from '../launch-queue';
 import { launchTurnInvocation } from '../launch-turn';
 import { buildChatHistory } from '../../../components/chat/utils/history';
-import { lastUserQuestion } from '../failed-turn';
+import { lastUserQuestion, messagesBeforeRetry } from '../failed-turn';
 
 // Dependencies from other slices
 interface SendMessageSliceDeps {
@@ -69,9 +69,10 @@ export const createSendMessageSlice: StateCreator<
 > = (set, get) => ({
     retryRequestId: 0,
     requestRetryOfLastTurn: () => {
-        const question = lastUserQuestion(get().chatMessages);
+        const messages = get().chatMessages;
+        const question = lastUserQuestion(messages);
         if (!question) return;
-        set({ chatInputValue: question, retryRequestId: get().retryRequestId + 1 } as any);
+        set({ chatMessages: messagesBeforeRetry(messages), chatInputValue: question, retryRequestId: get().retryRequestId + 1 } as any);
     },
 
     sendLaunchPrompt: async () => {

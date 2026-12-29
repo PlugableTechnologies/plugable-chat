@@ -16,7 +16,20 @@ FAULTS = "scripts/ci/faults.ps1"
 HELPERS = "scripts/ci/CleanHost.psm1"
 CLEAN = ".github/workflows/clean-host.yml"
 WRITER = "src-tauri/src/actors/foundry/backend/sdk/writer.rs"
-MAC = ("smoke", "continuity", "quality", "Chicago", "mcp", "endurance")
+MAC = ("smoke", "continuity", "quality", "Store", "mcp", "endurance")
+# Names in receipts recorded through 1.0.0-rc3, when the sample was the Chicago crimes database. Those
+# receipts are append-only, so they must still verify; nothing new is planned under these names.
+RETIRED = {"mac": {"Chicago"}, "windows": {"chicago-" + n for n in
+           ("total", "top-types", "arrests", "area", "homicides", "guns", "month")}}
+# Needs the signed installer, which exists only after a candidate is tagged. So a candidate may be tagged without it
+# and a final release may not, and only what decides which program reads a database can outdate it: a version bump
+# between the candidate and the release must not ask for a check that would need the release first.
+LOCKED = "smart_app_control"
+LOCKED_INPUTS = ("src-tauri/src/actors/native_sqlite.rs", "src-tauri/src/actors/database_toolbox_actor.rs",
+                 "src-tauri/src/actors/mcp_host_actor.rs", "src-tauri/src/toolbox_install.rs",
+                 "src-tauri/src/commands/database.rs", "src-tauri/src/settings.rs", "src-tauri/src/lib.rs",
+                 "sample-data/")
+STORE_QUESTIONS = "infra/aws-gpu/store-questions.json"
 NETWORK = "network-drop-mid-turn"
 RECOVERY = "network-recovery-history"
 QUALITY = "long-form-quality"
@@ -128,16 +141,19 @@ def inventory():
     require(GPU <= gpu, "missing mandatory GPU test")
     require(QUALITY in dict(rows) and QUALITY not in gpu and QUALITY not in cpu,
             "writing quality must remain advisory")
-    questions = json.loads((ROOT / "infra/aws-gpu/chicago-questions.json").read_text())
+    questions = json.loads((ROOT / STORE_QUESTIONS).read_text())
     names = [q["name"] for q in questions]
-    require(len(set(names)) == len(names) == 7, "review Chicago catalog")
+    require(len(set(names)) == len(names) == 8, "review store question catalog")
     return {"clean_host_cpu": sorted(cpu), "gpu_matrix": sorted(gpu),
-            "windows": ["installer"] + ["chicago-" + n for n in names], "mac": list(MAC)}
+            "windows": ["installer"] + ["store-" + n for n in names], "mac": list(MAC),
+            LOCKED: ["sqlite-on-a-locked-pc"]}
 
 
 # Ignore only named control files that do not ship. Every other unclassified
 # path, including new dependencies and build inputs, invalidates all scenarios.
 def relevant(path, suite, name):
+    if suite == LOCKED:
+        return path.startswith(LOCKED_INPUTS)
     if path.startswith(("release-evidence/", "docs/")) or path in TOOLS:
         return False
     if path == WRITER:
@@ -149,9 +165,11 @@ def relevant(path, suite, name):
     if path == "infra/aws-gpu/installer-lifecycle.ps1":
         return suite == "windows" and name == "installer"
     if path in ("infra/aws-gpu/ask.sh", "infra/aws-gpu/ask-app.ps1"):
-        return suite == "windows" and name.startswith("chicago-")
+        return suite == "windows" and name.startswith(("store-", "chicago-"))
     if path == "infra/aws-gpu/chicago-questions.json":
         return name.startswith("chicago-") or name in ("Chicago", "endurance")
+    if path == STORE_QUESTIONS:
+        return name.startswith("store-") or name in ("Store", "endurance")
     if path == "scripts/ci/desktop-mlx-mcp.mjs":
         return name == "mcp"
     if path == "scripts/ci/desktop-endurance.mjs":
@@ -247,10 +265,13 @@ def verify_report(suite, report):
                     item["batches"] >= 3 and item["correct"] == item["turns"] > 0, "incomplete endurance")
         elif name == "installer":
             require(item["checks"] >= 29 and item["failed"] == 0, "incomplete installer lifecycle")
-        elif name.startswith("chicago-"):
+        elif name == "sqlite-on-a-locked-pc":
+            require(item["enforced"] is True and item["sample_answer"] == item["own_file_answer"] == "matched reference" and
+                    item["blocked_programs"] == 0, "incomplete Smart App Control check")
+        elif name.startswith(("store-", "chicago-")):
             require(item["visual_check"] == "matched reference", "missing visual check")
         else:
-            require(item["correct"] == item["total"] >= dict(smoke=1, continuity=10, quality=50, Chicago=7, mcp=2)[name],
+            require(item["correct"] == item["total"] >= dict(smoke=1, continuity=10, quality=50, Chicago=7, Store=8, mcp=2)[name],
                     "incomplete journey")
     return {name: item["status"] for name, item in report.items()}
 
@@ -271,9 +292,11 @@ def validate(row, catalog):
     build = builds[row["commit"]]
     key = "mac" if suite == "mac" else "windows"
     require(re.fullmatch("[a-f0-9]{64}", build["archive_sha256"]), "missing CI archive digest")
+    if suite == LOCKED:
+        key = "windows_signed"
     require(build[key] == row["binary_sha256"], "wrong binary for tested revision")
-    require(row["run_url"].split("/")[-1] == str(build["host" if suite == "clean_host_cpu" else "ci"]), "wrong run")
-    require(results.keys() <= set(catalog[suite]), "unmapped scenario in " + suite)
+    require(row["run_url"].split("/")[-1] == str(build[{"clean_host_cpu": "host", LOCKED: "release"}.get(suite, "ci")]), "wrong run")
+    require(results.keys() <= set(catalog[suite]) | RETIRED.get(suite, set()), "unmapped scenario in " + suite)
     require(set(results) == row["inputs"].keys(), "incomplete scenario bindings")
     for name in results:
         require(row["inputs"][name] == digest(canonical(inputs(row["commit"], suite, name, policy=row.get("policy", 1)))), "invalid input fingerprint for " + name)
@@ -371,7 +394,8 @@ def plan(folder, head, catalog, profiles):
                 distribution=platforms,
                 advisory=[dict(name=QUALITY, blocking=False, writer=tree(head)[WRITER])],
                 paid=bool(selected["gpu_matrix"] or selected["windows"]),
-                ready=all(r["decision"] in ("reuse", "covered") for r in rows.values()))
+                ready=all(r["decision"] in ("reuse", "covered") for k, r in rows.items() if not k.startswith(LOCKED)),
+                ready_for_final=all(r["decision"] in ("reuse", "covered") for r in rows.values()))
 
 
 def main():
@@ -402,7 +426,7 @@ def main():
     if args.command == "check":
         require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-rc[0-9]+)?", args.tag or ""), "invalid release tag")
         require(not git("status", "--porcelain", "--", "release-evidence", "scripts/ci", FAULTS, CLEAN,
-                        "infra/aws-gpu/chicago-questions.json"), "uncommitted policy or evidence")
+                        STORE_QUESTIONS), "uncommitted policy or evidence")
         require(not git("diff", "--name-only", "HEAD"), "uncommitted tracked changes")
         if os.getenv("GITHUB_REF_TYPE") == "tag":
             require(os.getenv("GITHUB_REF_NAME") == args.tag and os.getenv("GITHUB_SHA") == head,
@@ -416,7 +440,7 @@ def main():
         print("Advisory only:", QUALITY, "(separate run)")
         print("Paid validation required:", result["paid"])
         print("Run:", json.dumps(result["run"]))
-    if args.command == "check" and not result["ready"]:
+    if args.command == "check" and not result["ready" if "-rc" in args.tag else "ready_for_final"]:
         sys.exit(1)
 
 

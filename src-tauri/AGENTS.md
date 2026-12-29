@@ -42,14 +42,12 @@ The "Cursor for SQL" feature enables the agent to interact with SQL databases th
 - **Tools**: The actor exposes capabilities as MCP tools, which are then wrapped by built-in tools (`sql_select`, `schema_search`).
 
 ### Supported Databases
-The Toolbox supports: BigQuery, PostgreSQL, MySQL, SQLite, and Google Cloud Spanner.
+The Toolbox serves BigQuery, PostgreSQL, MySQL and Google Cloud Spanner. **The app reads SQLite files itself**
+(`actors/native_sqlite.rs`, read-only): Smart App Control on Windows 11 blocks the unsigned Toolbox. A SQLite source starts the
+Toolbox only when its tools file does more than name one database.
 
-### Embedded Demo Database Philosophy
-The `embedded-demo` source provides a built-in Chicago Crimes SQLite database for testing and demonstration. **Design principle: the embedded demo should use the same MCP Toolbox code paths as any other database source.** Avoid special-casing or creating separate code paths for the demo:
+### Sample Database
+The `embedded-demo` source is `sample-data/sample-store.db`, made by `scripts/make_sample_store.py`. **It uses the same code path
+as a SQLite file the user opens.** Do not add shortcuts, prompts or answers that know the sample:
 
-- The demo database uses the same `DatabaseToolboxActor` → MCP Host → Toolbox binary flow as external databases
-- Schema refresh, SQL execution, and table enumeration all go through the standard MCP protocol
-- The only "special" configuration is pre-populated in `settings.rs::default_demo_database_source()`
-- Users must still configure the toolbox binary path (e.g., `/opt/homebrew/bin/toolbox`)
-
-This design ensures that testing with the demo database validates the same code paths used in production with real databases.
+otherwise the release gate tests the shortcut and not what customers use.

@@ -7,10 +7,11 @@
 //! - Caching discovered schemas for embedding
 
 use crate::actors::mcp_host_actor::McpTool;
+use crate::actors::native_sqlite::{self, SqliteRoute};
 use crate::protocol::McpHostMsg;
 use crate::settings::{
-    find_toolbox_binary, is_embedded_demo_source, regenerate_demo_source_args, CachedColumnSchema, CachedTableSchema,
-    DatabaseSourceConfig, DatabaseToolboxConfig, McpServerConfig, SupportedDatabaseKind,
+    CachedColumnSchema, CachedTableSchema, DatabaseSourceConfig, DatabaseToolboxConfig, McpServerConfig,
+    SupportedDatabaseKind,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -71,6 +72,9 @@ pub struct ToolboxStatus {
     pub running: bool,
     pub connected_sources: Vec<String>,
     pub error: Option<String>,
+    /// Why each enabled source that is not connected failed, by source id.
+    #[serde(default)]
+    pub source_errors: std::collections::HashMap<String, String>,
 }
 
 impl Default for ToolboxStatus {
@@ -79,6 +83,7 @@ impl Default for ToolboxStatus {
             running: false,
             connected_sources: Vec::new(),
             error: None,
+            source_errors: Default::default(),
         }
     }
 }
@@ -199,21 +204,20 @@ impl DatabaseToolboxActor {
         println!("[DatabaseToolboxActor] Stopped");
     }
 
-    /// Start (sync) MCP database servers
+    /// Connect the enabled sources. One source that cannot start must not take the others down
+    /// (rc3, Pat), so this fails only when none connected; the rest is in `status.source_errors`.
     async fn start_toolbox(&mut self, config: DatabaseToolboxConfig) -> Result<(), String> {
-        let source_labels: std::collections::HashMap<String, String> = config
-            .sources
-            .iter()
-            .map(|src| (src.id.clone(), src.name.clone()))
-            .collect();
+        let mut source_errors = std::collections::HashMap::new();
+        source_errors.extend(native_sqlite::unreadable(&config.sources).await);
 
         // Build the list of sources to sync
         let mut mcp_configs: Vec<McpServerConfig> = config
             .sources
             .iter()
-            .cloned()
-            .map(|src| self.source_to_mcp_config(&src))
+            .map(DatabaseSourceConfig::to_mcp_config)
             .collect();
+        // "Off" also stops a program an earlier version of the settings started for the same source.
+        config.leave_out_native_sources(&mut mcp_configs);
 
         // Also include any sources that were in the OLD config but are NOT in the NEW config,
         // marking them as disabled so they are correctly disconnected.
@@ -223,7 +227,7 @@ impl DatabaseToolboxActor {
                 for old_source in &old_config.sources {
                     if !config.sources.iter().any(|s| s.id == old_source.id) {
                         println!("[DatabaseToolboxActor] Source {} removed, marking for disconnection", old_source.id);
-                        let mut mcp_config = self.source_to_mcp_config(old_source);
+                        let mut mcp_config = old_source.to_mcp_config();
                         mcp_config.enabled = false;
                         mcp_configs.push(mcp_config);
                     }
@@ -244,104 +248,58 @@ impl DatabaseToolboxActor {
             .await
             .map_err(|_| "MCP host unavailable while syncing database servers".to_string())?;
 
-        // Surface any connection errors immediately so the caller can show them
-        let failed: Vec<String> = results
-            .into_iter()
-            .filter_map(|(id, res)| match res {
-                Ok(_) => None,
-                Err(err) => {
-                    let err = if is_embedded_demo_source(&id) && err.contains("No command specified") {
-                        crate::toolbox_install::TOOLBOX_MISSING_MESSAGE.to_string()
-                    } else {
-                        err
-                    };
-                    let label = source_labels
-                        .get(&id)
-                        .cloned()
-                        .unwrap_or_else(|| id.clone());
-                    Some(format!("{} ({}): {}", label, id, err))
-                }
-            })
-            .collect();
-        if !failed.is_empty() {
-            return Err(format!(
-                "Failed to connect database MCP servers: {}",
-                failed.join("; ")
-            ));
+        for (id, result) in results {
+            let Err(err) = result else { continue };
+            let err = if err.contains("No command specified") {
+                crate::toolbox_install::TOOLBOX_MISSING_MESSAGE.to_string()
+            } else {
+                err
+            };
+            source_errors.insert(id, err);
         }
 
-        // Update state
+        let enabled: Vec<&DatabaseSourceConfig> = config.sources.iter().filter(|s| s.enabled).collect();
+        let connected_sources: Vec<String> =
+            enabled.iter().filter(|s| !source_errors.contains_key(&s.id)).map(|s| s.id.clone()).collect();
+        let failed: Vec<String> = enabled
+            .iter()
+            .filter_map(|s| source_errors.get(&s.id).map(|e| format!("{} ({}): {}", s.name, s.id, e)))
+            .collect();
+        let error = (!failed.is_empty()).then(|| format!("Failed to connect database sources: {}", failed.join("; ")));
+        let nothing_connected = connected_sources.is_empty();
+
         {
             let mut state = self.state.write().await;
             state.config = Some(config.clone());
             state.status = ToolboxStatus {
-                running: true,
-                connected_sources: config
-                    .sources
-                    .iter()
-                    .filter(|s| s.enabled)
-                    .map(|s| s.id.clone())
-                    .collect(),
-                error: None,
+                running: !nothing_connected,
+                connected_sources,
+                error: error.clone(),
+                source_errors,
             };
+        }
+        if let Some(error) = error {
+            println!("[DatabaseToolboxActor] {error}");
+            if nothing_connected {
+                return Err(error);
+            }
         }
 
         println!("[DatabaseToolboxActor] Database MCP servers synced");
         Ok(())
     }
 
-    fn source_to_mcp_config(&self, source: &DatabaseSourceConfig) -> McpServerConfig {
-        let mut env = source.env.clone();
-
-        // BigQuery requires BIGQUERY_PROJECT; derive it from project_id when not provided
-        if source.kind == SupportedDatabaseKind::Bigquery {
-            if let Some(project_id) = source.project_id.as_ref() {
-                if !project_id.trim().is_empty() && !env.contains_key("BIGQUERY_PROJECT") {
-                    env.insert("BIGQUERY_PROJECT".to_string(), project_id.trim().to_string());
-                }
-            }
-        }
-
-        // For the embedded demo source, always regenerate the tools.yaml path at connection time.
-        // This ensures the path is valid even if settings were saved on a different machine or
-        // the working directory has changed (common on macOS app bundles).
-        let args = if is_embedded_demo_source(&source.id) {
-            regenerate_demo_source_args().unwrap_or_else(|| {
-                println!(
-                    "[DatabaseToolboxActor] Warning: Could not regenerate demo-tools.yaml, using stored args"
-                );
-                source.args.clone()
-            })
-        } else {
-            source.args.clone()
+    /// The reply for a SQLite source the app reads itself; `None` for every other source.
+    async fn query_native_sqlite(&self, source_id: &str, params: &Value) -> Option<Result<Value, String>> {
+        let source = {
+            let state = self.state.read().await;
+            state.config.as_ref()?.sources.iter().find(|s| s.id == source_id)?.clone()
         };
-
-        // The stored command may be empty or point at a path from another machine (the settings UI
-        // even defaults to a Homebrew path); re-detect the toolbox at connection time.
-        let command = if is_embedded_demo_source(&source.id) {
-            source
-                .command
-                .clone()
-                .filter(|cmd| std::path::Path::new(cmd).exists())
-                .or_else(find_toolbox_binary)
-        } else {
-            source.command.clone()
-        };
-
-        McpServerConfig {
-            id: source.id.clone(),
-            name: source.name.clone(),
-            enabled: source.enabled,
-            transport: source.transport.clone(),
-            command,
-            args,
-            env,
-            auto_approve_tools: true, // Always true for database sources
-            defer_tools: source.defer_tools,
-            python_name: None,
-            is_database_source: true,
-            request_timeout_secs: None,
-            credential_id: None,
+        let sql = params.get("sql").and_then(Value::as_str).unwrap_or_default().to_string();
+        match native_sqlite::route(&source) {
+            SqliteRoute::External => None,
+            SqliteRoute::File(path) => Some(native_sqlite::query(path, sql).await),
+            SqliteRoute::Incomplete(problem) => Some(Err(problem)),
         }
     }
 
@@ -351,6 +309,9 @@ impl DatabaseToolboxActor {
         tool_name: &str,
         params: Value,
     ) -> Result<Value, String> {
+        if let Some(reply) = self.query_native_sqlite(server_id, &params).await {
+            return reply;
+        }
         let (tx, rx) = oneshot::channel();
         self.mcp_host_tx
             .send(McpHostMsg::ExecuteTool {
@@ -433,6 +394,9 @@ impl DatabaseToolboxActor {
         candidates: &[&str],
         params: Value,
     ) -> Result<Value, String> {
+        if let Some(reply) = self.query_native_sqlite(server_id, &params).await {
+            return reply;
+        }
         let tools = self.get_tool_catalog(server_id).await?;
         let available: Vec<String> = tools.iter().map(|t| t.name.clone()).collect();
 
@@ -533,19 +497,15 @@ impl DatabaseToolboxActor {
 
     /// Stop all database MCP servers (disconnect)
     async fn stop_toolbox(&mut self) -> Result<(), String> {
-        let mut configs = Vec::new();
-        
-        // Get known sources from state and mark them as disabled for sync
-        {
-            let state = self.state.read().await;
-            if let Some(config) = &state.config {
-                for source in &config.sources {
-                    let mut mcp_config = self.source_to_mcp_config(source);
-                    mcp_config.enabled = false;
-                    configs.push(mcp_config);
-                }
-            }
-        }
+        // Off means off, even if the host cannot be reached: with a config left here, SQLite files
+        // would still answer queries.
+        let old = std::mem::take(&mut *self.state.write().await);
+        let configs: Vec<McpServerConfig> = old
+            .config
+            .iter()
+            .flat_map(|c| &c.sources)
+            .map(|source| McpServerConfig { enabled: false, ..source.to_mcp_config() })
+            .collect();
 
         if !configs.is_empty() {
             let (tx, rx) = oneshot::channel();
@@ -561,10 +521,6 @@ impl DatabaseToolboxActor {
                 .map_err(|_| "MCP host unavailable while stopping database servers".to_string())?;
         }
 
-        {
-            let mut state = self.state.write().await;
-            state.status = ToolboxStatus::default();
-        }
         println!("[DatabaseToolboxActor] Database MCP servers disconnected");
         Ok(())
     }
@@ -1616,5 +1572,87 @@ mod tests {
         assert!(result.columns.contains(&"name".to_string()));
         assert_eq!(result.rows.len(), 2);
         assert_eq!(result.row_count, 2);
+    }
+
+    /// Runs the actor against an MCP host that refuses every program it is asked to start, as Smart
+    /// App Control does. Returns the ids it was asked to start.
+    async fn start_with_blocked_programs(
+        sources: Vec<DatabaseSourceConfig>,
+    ) -> (DatabaseToolboxActor, Result<(), String>, Vec<String>) {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(4);
+        let host = tokio::spawn(async move {
+            let mut asked = Vec::new();
+            while let Some(msg) = rx.recv().await {
+                if let McpHostMsg::SyncEnabledServers { configs, respond_to } = msg {
+                    let started: Vec<_> = configs.into_iter().filter(|c| c.enabled).map(|c| c.id).collect();
+                    asked.extend(started.clone());
+                    let _ = respond_to.send(started.into_iter().map(|id| (id, Err("os error 4551".into()))).collect());
+                }
+            }
+            asked
+        });
+        let mut actor = DatabaseToolboxActor::new(
+            tokio::sync::mpsc::channel(1).1,
+            Arc::new(RwLock::new(DatabaseToolboxState::default())),
+            tx,
+        );
+        let result = actor.start_toolbox(DatabaseToolboxConfig { enabled: true, sources }).await;
+        let (unused, _) = tokio::sync::mpsc::channel(1);
+        actor.mcp_host_tx = unused;
+        (actor, result, host.await.unwrap())
+    }
+
+    fn source(id: &str, kind: SupportedDatabaseKind) -> DatabaseSourceConfig {
+        let mut s = DatabaseSourceConfig::new(id.into(), id.into(), kind);
+        s.enabled = true;
+        s
+    }
+
+    // rc3: Smart App Control blocked the toolbox (Bob), and one unusable source stopped every other one (Pat).
+    #[tokio::test]
+    async fn a_sqlite_file_answers_while_every_outside_program_is_blocked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("books.db");
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch("CREATE TABLE books (title TEXT, price INTEGER); INSERT INTO books VALUES ('a', 12), ('b', 5);")
+            .unwrap();
+        let mut books = source("books", SupportedDatabaseKind::Sqlite);
+        books.env.insert("SQLITE_DATABASE".into(), path.to_string_lossy().into_owned());
+        let unfinished = source("New sqlite Source", SupportedDatabaseKind::Sqlite);
+        let mut warehouse = source("warehouse", SupportedDatabaseKind::Postgres);
+        warehouse.command = Some("some-toolbox".into());
+
+        let (actor, result, asked) = start_with_blocked_programs(vec![unfinished, books, warehouse]).await;
+        assert_eq!(result, Ok(()));
+        assert_eq!(asked, ["warehouse"], "no program is started for SQLite");
+        let status = actor.state.read().await.status.clone();
+        assert_eq!(status.connected_sources, ["books"]);
+        assert!(status.source_errors["New sqlite Source"].contains("No database file is chosen"));
+        assert!(status.source_errors["warehouse"].contains("4551"));
+
+        assert_eq!(actor.enumerate_tables("books", "main").await.unwrap(), ["books"]);
+        let columns = actor.get_table_info("books", "books").await.unwrap().columns;
+        assert_eq!(columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["title", "price"]);
+        let total = actor.sql_select("books", "SELECT sum(price) AS total FROM books", &[]).await.unwrap();
+        assert_eq!(total.rows, [[json!(17)]]);
+        assert!(actor.sql_select("books", "DELETE FROM books", &[]).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn nothing_connecting_is_an_error_that_names_each_source() {
+        let mut warehouse = source("warehouse", SupportedDatabaseKind::Postgres);
+        warehouse.command = Some("some-toolbox".into());
+        let (_, result, _) = start_with_blocked_programs(vec![warehouse]).await;
+        let error = result.unwrap_err();
+        assert!(error.contains("warehouse") && error.contains("4551"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn turning_databases_off_stops_reading_sqlite_files() {
+        let (mut actor, _, _) = start_with_blocked_programs(vec![source("s", SupportedDatabaseKind::Sqlite)]).await;
+        actor.mcp_host_tx = tokio::sync::mpsc::channel(1).0;
+        let _ = actor.stop_toolbox().await;
+        assert!(actor.sql_select("s", "SELECT 1", &[]).await.unwrap_err().contains("not configured"));
     }
 }

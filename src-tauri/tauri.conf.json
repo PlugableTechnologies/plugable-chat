@@ -33,7 +33,7 @@
     ],
     "resources": {
       "binaries/*": "./",
-      "../test-data/*": "test-data/"
+      "../sample-data/*": "sample-data/"
     },
     "windows": {
       "webviewInstallMode": { "type": "embedBootstrapper", "silent": true },

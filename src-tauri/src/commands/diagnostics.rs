@@ -70,8 +70,24 @@ pub async fn repair_engine(
         line
     };
     crate::app_log::log("repair", &format!("Repair requested: {line}"));
-    crate::actors::foundry::gpu_registration::spawn_retry(app_handle);
-    Ok(line)
+    // Wait for the result. rc3 said "Engine repaired" as soon as the download began (Pat), so a repair
+    // that then failed looked like one that worked.
+    if crate::actors::foundry::gpu_registration::sdk().is_none() {
+        return Ok("Crash history cleared. This computer has no GPU components to download.".into());
+    }
+    let outcome = crate::actors::foundry::gpu_registration::retry_now(app_handle).await;
+    let Some(summary) = outcome.summary else {
+        return Err("GPU setup is already running. Wait for it to finish, then try again.".into());
+    };
+    let result = crate::actors::foundry::gpu_registration::done_message(&summary);
+    crate::app_log::log("repair", &format!("Repair finished: {result}"));
+    if summary.cancelled || !summary.failures.is_empty() {
+        Err(result)
+    } else if result.is_empty() {
+        Ok("GPU components are in place.".into())
+    } else {
+        Ok(result)
+    }
 }
 
 /// "Try GPU again" after GPU acceleration was switched off: turn it on and run GPU setup.

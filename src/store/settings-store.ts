@@ -147,7 +147,8 @@ interface SettingsState {
     updateRagChunkMinRelevancy: (value: number) => Promise<void>;
     updateSchemaRelevancyThreshold: (value: number) => Promise<void>;
     updateRagDominantThreshold: (value: number) => Promise<void>;
-    updateDatabaseToolboxConfig: (config: DatabaseToolboxConfig) => Promise<void>;
+    /** Resolves to the databases that could not be read; rejects only when the settings were not saved. */
+    updateDatabaseToolboxConfig: (config: DatabaseToolboxConfig) => Promise<string[]>;
     addMcpServer: (config: McpServerConfig) => Promise<void>;
     updateMcpServer: (config: McpServerConfig) => Promise<void>;
     removeMcpServer: (serverId: string) => Promise<void>;
@@ -593,14 +594,15 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
     updateDatabaseToolboxConfig: async (config: DatabaseToolboxConfig) => {
         const currentSettings = get().settings;
-        if (!currentSettings) return;
+        if (!currentSettings) return [];
         set({
             settings: { ...currentSettings, database_toolbox: config },
             error: null
         });
         try {
-            await invoke('update_database_toolbox_config', { config });
+            const problems = await invoke<string[] | null>('update_database_toolbox_config', { config });
             console.log('[SettingsStore] database_toolbox config updated');
+            return problems ?? [];
         } catch (e: any) {
             console.error('[SettingsStore] Failed to update database_toolbox config:', e);
             const message = `Failed to save: ${e?.message || e}`;

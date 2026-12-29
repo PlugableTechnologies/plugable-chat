@@ -1,3 +1,4 @@
+import { SupportCopyButton } from '../../SupportCopyButton';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Plus, Server } from 'lucide-react';
 import { useSettingsStore, createNewServerConfig } from '../../../store/settings-store';
@@ -116,6 +117,7 @@ export function ToolsTab({
                 {error && (
                     <div className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">
                         {error}
+                        <div><SupportCopyButton shown={error} className="mt-1 !px-2 !py-0.5 !text-xs" /></div>
                     </div>
                 )}
 

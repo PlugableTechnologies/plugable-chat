@@ -12,7 +12,7 @@ function meetsTarget(id, run) {
             return run.completed === 50 && Number.isInteger(run.correct) && run.correct >= 48 &&
                 run.correct <= 50 && run.fabricatedResults === 0 && run.toolCalls === 0;
         case 'MODEL-05':
-            return run.completed === 7 && run.correct === 7 && run.fabricatedResults === 0 &&
+            return run.completed === 8 && run.correct === 8 && run.fabricatedResults === 0 &&
                 run.modelRole === 'recommended' && typeof run.model === 'string' && !!run.model.trim();
         case 'SOAK-01':
             return Number.isFinite(run.durationSeconds) && run.durationSeconds >= 1800 &&
@@ -35,7 +35,7 @@ export function gaps(commit, ledger) {
         }
         for (const [id, spec] of Object.entries(catalog.scenarios)) {
             const runs = build.results?.[id];
-            const modelOnly = ['smoke','continuity','quality','Chicago','mixed workload'].includes(spec.fixture);
+            const modelOnly = ['smoke','continuity','quality','Store','mixed workload'].includes(spec.fixture);
             const minimum = modelOnly ? 1 : 3;
             if (!Array.isArray(runs) || runs.length < minimum ||
                 new Set(runs.map(r => r?.evidence)).size !== runs.length ||

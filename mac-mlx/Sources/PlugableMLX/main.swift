@@ -11,7 +11,6 @@ struct Message: Decodable {
 }
 struct Request: Decodable {
     let messages: [Message]
-    let sql: Bool
     let tools: [[String: JSONValue]]?
 
     // Qwen XML parameters arrive as text. Convert only numeric fields declared
@@ -88,10 +87,10 @@ while let line = readLine() {
         let brief = request.messages.last?.content.range(
             of: #"\b(only|just|one word|digits|no explanation|no spaces)\b"#,
             options: [.regularExpression, .caseInsensitive]) != nil
-        let direct = brief || request.sql || request.tools?.isEmpty == false ||
+        let direct = brief || request.tools?.isEmpty == false ||
             request.messages.contains { $0.role == "assistant" || $0.role == "tool" }
         var messages = request.messages.map { ["role": $0.role, "content": $0.content] }
-        if brief && !request.sql && request.tools?.isEmpty != false &&
+        if brief && request.tools?.isEmpty != false &&
             messages.first?["role"] == "system" && !request.messages.contains(where: { $0.role == "tool" }) {
             messages[0]["content", default: ""] += " When the user supplies a mapping, apply it. Example: if the input is red and the rule is return stop for red and go for green, answer stop. Preserve entire fields in extraction tasks."
         }
@@ -105,7 +104,7 @@ while let line = readLine() {
             continue
         }
         let parameters = GenerateParameters(
-            maxTokens: request.sql ? 512 : 4096,
+            maxTokens: 4096,
             temperature: direct ? 0 : 0.6,
             topP: direct ? 1 : 0.95,
             topK: direct ? 0 : 20,

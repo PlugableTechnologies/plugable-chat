@@ -4,7 +4,6 @@ use std::path::PathBuf;
 use tokio::fs;
 
 use crate::agentic_state::RelevancyThresholds;
-use crate::paths;
 use crate::process_utils::HideConsoleWindow;
 
 // ============ Tool Calling Formats ============
@@ -474,6 +473,37 @@ pub struct DatabaseSourceConfig {
 }
 
 impl DatabaseSourceConfig {
+    /// How the MCP host launches this source. Every caller uses this one, because the host restarts a
+    /// server whose launch details differ from the last call.
+    pub fn to_mcp_config(&self) -> McpServerConfig {
+        let mut env = self.env.clone();
+
+        // BigQuery requires BIGQUERY_PROJECT; derive it from project_id when not provided
+        if self.kind == SupportedDatabaseKind::Bigquery {
+            if let Some(project_id) = self.project_id.as_ref() {
+                if !project_id.trim().is_empty() && !env.contains_key("BIGQUERY_PROJECT") {
+                    env.insert("BIGQUERY_PROJECT".to_string(), project_id.trim().to_string());
+                }
+            }
+        }
+
+        McpServerConfig {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            enabled: self.enabled,
+            transport: self.transport.clone(),
+            command: resolve_toolbox_command(self),
+            args: self.args.clone(),
+            env,
+            auto_approve_tools: true, // Always true for database sources
+            defer_tools: self.defer_tools,
+            python_name: None,
+            is_database_source: true,
+            request_timeout_secs: None,
+            credential_id: None,
+        }
+    }
+
     pub fn new(id: String, name: String, kind: SupportedDatabaseKind) -> Self {
         Self {
             id,
@@ -514,6 +544,16 @@ pub struct DatabaseToolboxConfig {
     /// Configured database MCP servers
     #[serde(default)]
     pub sources: Vec<DatabaseSourceConfig>,
+}
+
+impl DatabaseToolboxConfig {
+    pub fn leave_out_native_sources(&self, configs: &mut [McpServerConfig]) {
+        for source in self.sources.iter().filter(|s| crate::actors::native_sqlite::is_native(s)) {
+            for config in configs.iter_mut().filter(|c| c.is_database_source && c.id == source.id) {
+                config.enabled = false;
+            }
+        }
+    }
 }
 
 impl Default for DatabaseToolboxConfig {
@@ -862,7 +902,7 @@ impl AppSettings {
 
         // Always include database sources so they can be disconnected if toolbox is disabled
         for source in &self.database_toolbox.sources {
-            let mut config = self.source_to_mcp_config(source);
+            let mut config = source.to_mcp_config();
             if !self.database_toolbox.enabled || !db_tools_available {
                 config.enabled = false;
             }
@@ -872,33 +912,12 @@ impl AppSettings {
         configs
     }
 
-    fn source_to_mcp_config(&self, source: &DatabaseSourceConfig) -> McpServerConfig {
-        let mut env = source.env.clone();
-
-        // BigQuery requires BIGQUERY_PROJECT; derive it from project_id when not provided
-        if source.kind == SupportedDatabaseKind::Bigquery {
-            if let Some(project_id) = source.project_id.as_ref() {
-                if !project_id.trim().is_empty() && !env.contains_key("BIGQUERY_PROJECT") {
-                    env.insert("BIGQUERY_PROJECT".to_string(), project_id.trim().to_string());
-                }
-            }
-        }
-
-        McpServerConfig {
-            id: source.id.clone(),
-            name: source.name.clone(),
-            enabled: source.enabled,
-            transport: source.transport.clone(),
-            command: source.command.clone(),
-            args: source.args.clone(),
-            env,
-            auto_approve_tools: true, // Always true for database sources
-            defer_tools: source.defer_tools,
-            python_name: None,
-            is_database_source: true,
-            request_timeout_secs: None,
-            credential_id: None,
-        }
+    /// `get_all_mcp_configs` for the MCP host, which must not start a program for a database the app
+    /// reads itself.
+    pub fn get_mcp_configs_to_start(&self) -> Vec<McpServerConfig> {
+        let mut configs = self.get_all_mcp_configs();
+        self.database_toolbox.leave_out_native_sources(&mut configs);
+        configs
     }
 
     /// Get the relevancy thresholds from settings.
@@ -1049,29 +1068,31 @@ impl AppSettings {
 
 /// Source ID for the embedded demo database
 pub const EMBEDDED_DEMO_SOURCE_ID: &str = "embedded-demo";
+/// Made by `scripts/make_sample_store.py`; every row is invented.
+pub const SAMPLE_DATABASE: &str = "sample-store.db";
 
-/// Where the demo's `test-data` folder may be, best first.
+/// Where the demo's `sample-data` folder may be, best first.
 ///
 /// The folder the installer put next to the app wins: a working directory can be anywhere
 /// (Program Files, a shell the user opened) and must never shadow the shipped copy. Source-tree
 /// locations come last, for development runs.
-pub fn test_data_candidates(exe_dir: Option<&std::path::Path>, cwd: Option<&std::path::Path>) -> Vec<std::path::PathBuf> {
+pub fn sample_data_candidates(exe_dir: Option<&std::path::Path>, cwd: Option<&std::path::Path>) -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
     if let Some(exe_dir) = exe_dir {
-        out.push(exe_dir.join("test-data"));
-        out.push(exe_dir.join("resources").join("test-data"));
-        // macOS bundle: Contents/MacOS/../Resources/test-data
-        out.push(exe_dir.join("..").join("Resources").join("test-data"));
+        out.push(exe_dir.join("sample-data"));
+        out.push(exe_dir.join("resources").join("sample-data"));
+        // macOS bundle: Contents/MacOS/../Resources/sample-data
+        out.push(exe_dir.join("..").join("Resources").join("sample-data"));
         // Linux packages: /usr/lib/<app>/ next to /usr/bin/<app>
-        out.push(exe_dir.join("..").join("lib").join("plugable-chat").join("test-data"));
+        out.push(exe_dir.join("..").join("lib").join("plugable-chat").join("sample-data"));
         // target/debug -> repo root
-        out.push(exe_dir.join("..").join("..").join("test-data"));
-        out.push(exe_dir.join("..").join("..").join("..").join("test-data"));
+        out.push(exe_dir.join("..").join("..").join("sample-data"));
+        out.push(exe_dir.join("..").join("..").join("..").join("sample-data"));
     }
     if let Some(cwd) = cwd {
         let mut dir = cwd.to_path_buf();
         for _ in 0..5 {
-            out.push(dir.join("test-data"));
+            out.push(dir.join("sample-data"));
             if !dir.pop() {
                 break;
             }
@@ -1080,34 +1101,34 @@ pub fn test_data_candidates(exe_dir: Option<&std::path::Path>, cwd: Option<&std:
     out
 }
 
-/// First candidate that holds `demo.db`; otherwise the searched list, for the error message.
-pub fn resolve_test_data_dir(candidates: &[std::path::PathBuf]) -> Result<std::path::PathBuf, Vec<std::path::PathBuf>> {
+/// First candidate that holds the sample database; otherwise the searched list, for the error message.
+pub fn resolve_sample_data_dir(candidates: &[std::path::PathBuf]) -> Result<std::path::PathBuf, Vec<std::path::PathBuf>> {
     candidates
         .iter()
-        .find(|dir| dir.join("demo.db").is_file())
+        .find(|dir| dir.join(SAMPLE_DATABASE).is_file())
         .map(|dir| dir.canonicalize().unwrap_or_else(|_| dir.clone()))
         .ok_or_else(|| candidates.to_vec())
 }
 
 /// Plain-language description of a failed search, naming every place looked.
-pub fn describe_missing_test_data(searched: &[std::path::PathBuf]) -> String {
+pub fn describe_missing_sample_data(searched: &[std::path::PathBuf]) -> String {
     let places: Vec<String> = searched.iter().map(|p| p.display().to_string()).collect();
     format!(
-        "demo.db was not found in the test-data folder next to the app. Reinstall Plugable Chat. Looked in: {}",
+        "The sample database was not found in the sample-data folder next to the app. Reinstall Plugable Chat. Looked in: {}",
         places.join("; ")
     )
 }
 
-/// Find the demo's `test-data` directory (the one holding `demo.db`), logging loudly when it
+/// Find the demo's `sample-data` directory (the one holding the sample database), logging loudly when it
 /// cannot be found.
-pub fn find_test_data_dir() -> Option<std::path::PathBuf> {
+pub fn find_sample_data_dir() -> Option<std::path::PathBuf> {
     let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
     let cwd = std::env::current_dir().ok();
-    let candidates = test_data_candidates(exe_dir.as_deref(), cwd.as_deref());
-    match resolve_test_data_dir(&candidates) {
+    let candidates = sample_data_candidates(exe_dir.as_deref(), cwd.as_deref());
+    match resolve_sample_data_dir(&candidates) {
         Ok(dir) => Some(dir),
         Err(searched) => {
-            eprintln!("[DemoDatabase] ERROR: {}", describe_missing_test_data(&searched));
+            eprintln!("[DemoDatabase] ERROR: {}", describe_missing_sample_data(&searched));
             None
         }
     }
@@ -1118,10 +1139,10 @@ pub fn find_test_data_dir() -> Option<std::path::PathBuf> {
 pub fn demo_data_problem() -> Option<String> {
     let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
     let cwd = std::env::current_dir().ok();
-    let candidates = test_data_candidates(exe_dir.as_deref(), cwd.as_deref());
-    resolve_test_data_dir(&candidates)
+    let candidates = sample_data_candidates(exe_dir.as_deref(), cwd.as_deref());
+    resolve_sample_data_dir(&candidates)
         .err()
-        .map(|searched| describe_missing_test_data(&searched))
+        .map(|searched| describe_missing_sample_data(&searched))
 }
 
 /// Find the MCP Database Toolbox binary by searching PATH and common installation locations.
@@ -1208,137 +1229,62 @@ pub fn find_toolbox_binary() -> Option<String> {
     None
 }
 
-/// Normalize a path for use in YAML configuration files.
-/// On Windows, this strips the extended path prefix (\\?\) and converts backslashes to forward slashes.
-/// SQLite and other tools don't understand the \\?\ prefix that canonicalize() produces on Windows.
-fn normalize_path_for_yaml(path: &std::path::Path) -> String {
-    let path_str = path.to_string_lossy();
-    
-    // On Windows, canonicalize() returns paths like \\?\C:\Users\...
-    // Strip the \\?\ prefix as SQLite and most tools don't understand it
-    #[cfg(windows)]
-    let path_str = path_str.strip_prefix(r"\\?\").unwrap_or(&path_str);
-    
-    // Convert backslashes to forward slashes for cross-platform YAML compatibility
-    path_str.replace('\\', "/")
+/// The program that serves `source`, repairing a path that cannot work here.
+///
+/// rc3 (Pat): the settings screen saved a Homebrew path for every new source, on Windows too. A
+/// toolbox path that does not exist is replaced by the toolbox this computer has; any other command
+/// is the user's own and is left alone.
+pub fn resolve_toolbox_command(source: &DatabaseSourceConfig) -> Option<String> {
+    let command = source.command.as_deref().map(str::trim).filter(|c| !c.is_empty());
+    if source.transport != Transport::Stdio || crate::actors::native_sqlite::is_native(source) {
+        return command.filter(|c| !is_stale_toolbox_path(c)).map(String::from);
+    }
+    match command {
+        Some(c) if !is_stale_toolbox_path(c) => Some(c.to_string()),
+        _ => find_toolbox_binary(),
+    }
 }
 
-/// Ensure the demo-tools.yaml file exists with correct absolute paths.
-/// 
-/// The YAML is written to a writable cache directory because the bundled
-/// test-data Resources folder is read-only on macOS. The YAML points to
-/// the bundled demo.db in the read-only Resources folder.
-pub fn ensure_demo_tools_yaml() -> Option<std::path::PathBuf> {
-    let test_data_dir = find_test_data_dir()?;
-    let demo_db_path = test_data_dir.join("demo.db");
-    
-    // Verify demo.db exists
-    if !demo_db_path.exists() {
-        eprintln!("[DemoDatabase] demo.db not found at {:?}", demo_db_path);
-        return None;
-    }
-    
-    // Write to a writable cache directory (since Resources may be read-only on macOS)
-    let cache_dir = paths::get_cache_dir().join("demo-toolbox");
-    if let Err(e) = std::fs::create_dir_all(&cache_dir) {
-        eprintln!("[DemoDatabase] Failed to create cache dir {:?}: {}", cache_dir, e);
-        return None;
-    }
-    let tools_yaml_path = cache_dir.join("demo-tools.yaml");
-    
-    // Generate the tools.yaml content with absolute path to demo.db
-    // Tool name 'sqlite-sql' matches what DatabaseToolboxActor expects
-    let db_path_str = normalize_path_for_yaml(&demo_db_path);
-    let content = format!(
-        r#"# MCP Database Toolbox configuration for Chicago Crimes demo database
-# Auto-generated by Plugable Chat
-# Tool names match what Plugable Chat's DatabaseToolboxActor expects
-
-sources:
-  demo-sqlite:
-    kind: sqlite
-    database: "{db_path}"
-
-tools:
-  # Generic SQL execution tool - used by DatabaseToolboxActor for all queries
-  sqlite-sql:
-    kind: sqlite-sql
-    source: demo-sqlite
-    description: Execute a SQL query against the Chicago Crimes SQLite database
-    statement: "{{{{.sql}}}}"
-    templateParameters:
-      - name: sql
-        type: string
-        description: The SQL query to execute
-"#,
-        db_path = db_path_str
-    );
-    
-    // Write the file (overwrite to ensure paths are current)
-    if let Err(e) = std::fs::write(&tools_yaml_path, content) {
-        eprintln!("[DemoDatabase] Failed to write demo-tools.yaml: {}", e);
-        return None;
-    }
-    
-    println!("[DemoDatabase] Generated demo-tools.yaml at {:?} (pointing to {:?})", tools_yaml_path, demo_db_path);
-    Some(tools_yaml_path)
+/// A full path to a toolbox that is not on this computer. Both separators count, because a settings
+/// file can come from another system.
+fn is_stale_toolbox_path(command: &str) -> bool {
+    let Some((_, file)) = command.rsplit_once(['/', '\\']) else { return false };
+    file.to_ascii_lowercase().starts_with("toolbox") && !std::path::Path::new(command).is_file()
 }
 
-/// Create the default embedded demo database source configuration.
-/// This is a built-in SQLite database with Chicago Crimes data for testing.
-/// Requires the Google MCP Database Toolbox binary to be installed.
+/// The sample database that ships with the app, off until the user turns it on.
 pub fn default_demo_database_source() -> DatabaseSourceConfig {
-    // Ensure the tools.yaml exists and get its absolute path
-    let tools_file_path = ensure_demo_tools_yaml()
-        .map(|p| normalize_path_for_yaml(&p))
-        .unwrap_or_else(|| {
-            // Fallback to relative path if we can't generate
-            find_test_data_dir()
-                .map(|p| normalize_path_for_yaml(&p.join("demo-tools.yaml")))
-                .unwrap_or_else(|| "test-data/demo-tools.yaml".to_string())
-        });
-
-    // Auto-detect the toolbox binary path
-    let toolbox_command = find_toolbox_binary();
-
-    DatabaseSourceConfig {
-        id: EMBEDDED_DEMO_SOURCE_ID.to_string(),
-        name: "Chicago Crimes Demo".to_string(),
-        kind: SupportedDatabaseKind::Sqlite,
-        enabled: false, // Disabled by default, user must opt-in
-        transport: Transport::Stdio,
-        command: toolbox_command, // Auto-detected or None if not found
-        args: vec![
-            "--tools-file".to_string(),
-            tools_file_path,
-            "--stdio".to_string(),
-        ],
-        env: std::collections::HashMap::new(),
-        auto_approve_tools: true,
-        defer_tools: false, // Demo tables should be immediately visible
-        project_id: None,
-        sql_dialect: Some("SQLite".to_string()),
-        dataset_allowlist: None,
-        table_allowlist: None,
-    }
+    let mut source = DatabaseSourceConfig::new(
+        EMBEDDED_DEMO_SOURCE_ID.to_string(),
+        "Sample store".to_string(),
+        SupportedDatabaseKind::Sqlite,
+    );
+    source.enabled = false;
+    source.auto_approve_tools = true;
+    source.defer_tools = false; // Demo tables should be immediately visible
+    source.sql_dialect = Some("SQLite".to_string());
+    source
 }
+
+/// A SQLite file the app reads itself, named after the file.
+pub fn sqlite_file_source(id: &str, path: &str) -> DatabaseSourceConfig {
+    let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let name = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    let mut source = DatabaseSourceConfig::new(id.to_string(), name.to_string(), SupportedDatabaseKind::Sqlite);
+    source.enabled = true;
+    source.auto_approve_tools = true;
+    source.env.insert("SQLITE_DATABASE".to_string(), path.to_string());
+    source.sql_dialect = Some("SQLite".to_string());
+    source
+}
+
+/// Set when an upgrade replaced a sample that was switched on: its remembered tables describe the
+/// old database, so startup reads the tables again.
+pub static SAMPLE_REPLACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Check if a database source is the embedded demo database
 pub fn is_embedded_demo_source(source_id: &str) -> bool {
     source_id == EMBEDDED_DEMO_SOURCE_ID
-}
-
-/// Regenerate the args for the embedded demo database source with a fresh tools.yaml path.
-/// This should be called before starting the demo database to ensure the path is valid.
-/// Returns None if the demo.db cannot be found (not bundled/available).
-pub fn regenerate_demo_source_args() -> Option<Vec<String>> {
-    let tools_file_path = ensure_demo_tools_yaml()?;
-    let path_str = normalize_path_for_yaml(&tools_file_path);
-    Some(vec![
-        "--tools-file".to_string(),
-        path_str,
-        "--stdio".to_string(),
-    ])
 }
 
 /// Add the dev MCP test server if it is missing. `--enable-mcp-test` asks for it by name, so it
@@ -1360,45 +1306,30 @@ pub fn ensure_default_servers(settings: &mut AppSettings) {
 
 pub fn ensure_default_servers_for(settings: &mut AppSettings, release_build: bool) {
     if release_build {
-        // An earlier install may have saved the seeded server; drop it unless the user turned it on.
-        settings.mcp_servers.retain(|s| s.id != DEV_TEST_SERVER_ID || s.enabled);
+        // An earlier install may have saved our test server. It builds from source with `cargo`, so it
+        // can never start on a user's computer, even turned on (rc3, Pat). `--enable-mcp-test` still
+        // adds it after this. A server the user added has its own id and is never touched.
+        settings.mcp_servers.retain(|s| s.id != DEV_TEST_SERVER_ID);
     } else {
         ensure_dev_test_server(settings);
     }
 
-    // Check if embedded-demo database source already exists
-    let demo_source_idx = settings
-        .database_toolbox
-        .sources
-        .iter()
-        .position(|s| s.id == EMBEDDED_DEMO_SOURCE_ID);
-
-    if let Some(idx) = demo_source_idx {
-        // ALWAYS regenerate the demo source args to ensure the tools.yaml path is valid
-        // This handles cases where the app was moved, or the cache was cleared, or
-        // the working directory changed (common on macOS bundles).
-        let source = &mut settings.database_toolbox.sources[idx];
-
-        if let Some(fresh_args) = regenerate_demo_source_args() {
-            if source.args != fresh_args {
-                println!("[DemoDatabase] Regenerating demo-tools.yaml path for embedded demo source");
-                source.args = fresh_args;
+    for source in &mut settings.database_toolbox.sources {
+        if is_embedded_demo_source(&source.id) {
+            // Only releases before the store sample saved launch arguments for it.
+            if source.enabled && !source.args.is_empty() {
+                SAMPLE_REPLACED.store(true, std::sync::atomic::Ordering::SeqCst);
             }
-        } else {
-            // demo.db not found - leave args as-is but warn
-            println!("[DemoDatabase] Warning: Could not regenerate demo-tools.yaml (demo.db not found)");
-        }
-
-        // Auto-detect toolbox binary if not set or if set to an invalid path
-        if source.command.is_none()
-            || source.command.as_ref().is_some_and(|cmd| !std::path::Path::new(cmd).exists())
-        {
-            if let Some(detected_path) = find_toolbox_binary() {
-                println!("Auto-detected toolbox binary for demo source: {}", detected_path);
-                source.command = Some(detected_path);
-            }
+            // Saved by a release whose sample was a different database read by the toolbox.
+            *source = DatabaseSourceConfig { enabled: source.enabled, ..default_demo_database_source() };
+        } else if source.transport == Transport::Stdio {
+            source.command = resolve_toolbox_command(source);
         }
     }
+    // A table of the old sample that no longer exists; the model would keep asking for it.
+    settings
+        .always_on_tables
+        .retain(|t| !(is_embedded_demo_source(&t.source_id) && t.table_fq_name == "main.chicago_crimes"));
 }
 
 /// Get the path to the config file.
@@ -1692,55 +1623,55 @@ mod demo_data_lookup_tests {
     fn make_data_dir(root: &std::path::Path, rel: &str) -> PathBuf {
         let dir = root.join(rel);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("demo.db"), b"x").unwrap();
+        std::fs::write(dir.join(SAMPLE_DATABASE), b"x").unwrap();
         dir
     }
 
     #[test]
     fn the_folder_next_to_the_app_beats_the_working_directory() {
         let root = tempfile::tempdir().unwrap();
-        let shipped = make_data_dir(root.path(), "app/test-data");
-        let _cwd_copy = make_data_dir(root.path(), "elsewhere/test-data");
-        let candidates = test_data_candidates(
+        let shipped = make_data_dir(root.path(), "app/sample-data");
+        let _cwd_copy = make_data_dir(root.path(), "elsewhere/sample-data");
+        let candidates = sample_data_candidates(
             Some(&root.path().join("app")),
             Some(&root.path().join("elsewhere")),
         );
-        let found = resolve_test_data_dir(&candidates).unwrap();
+        let found = resolve_sample_data_dir(&candidates).unwrap();
         assert_eq!(found, shipped.canonicalize().unwrap());
     }
 
     #[test]
     fn resources_subfolder_and_macos_bundle_layouts_are_found() {
         let root = tempfile::tempdir().unwrap();
-        let res = make_data_dir(root.path(), "app/resources/test-data");
-        let c = test_data_candidates(Some(&root.path().join("app")), None);
-        assert_eq!(resolve_test_data_dir(&c).unwrap(), res.canonicalize().unwrap());
+        let res = make_data_dir(root.path(), "app/resources/sample-data");
+        let c = sample_data_candidates(Some(&root.path().join("app")), None);
+        assert_eq!(resolve_sample_data_dir(&c).unwrap(), res.canonicalize().unwrap());
 
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join("Contents/MacOS")).unwrap();
-        let mac = make_data_dir(root.path(), "Contents/Resources/test-data");
-        let c = test_data_candidates(Some(&root.path().join("Contents/MacOS")), None);
-        assert_eq!(resolve_test_data_dir(&c).unwrap(), mac.canonicalize().unwrap());
+        let mac = make_data_dir(root.path(), "Contents/Resources/sample-data");
+        let c = sample_data_candidates(Some(&root.path().join("Contents/MacOS")), None);
+        assert_eq!(resolve_sample_data_dir(&c).unwrap(), mac.canonicalize().unwrap());
     }
 
     #[test]
-    fn a_folder_without_demo_db_is_skipped() {
+    fn a_folder_without_the_sample_database_is_skipped() {
         let root = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(root.path().join("app/test-data")).unwrap();
-        let good = make_data_dir(root.path(), "app/resources/test-data");
-        let c = test_data_candidates(Some(&root.path().join("app")), None);
-        assert_eq!(resolve_test_data_dir(&c).unwrap(), good.canonicalize().unwrap());
+        std::fs::create_dir_all(root.path().join("app/sample-data")).unwrap();
+        let good = make_data_dir(root.path(), "app/resources/sample-data");
+        let c = sample_data_candidates(Some(&root.path().join("app")), None);
+        assert_eq!(resolve_sample_data_dir(&c).unwrap(), good.canonicalize().unwrap());
     }
 
     #[test]
     fn missing_data_fails_with_every_searched_path_named() {
         let root = tempfile::tempdir().unwrap();
-        let c = test_data_candidates(Some(&root.path().join("app")), Some(&root.path().join("cwd")));
-        let searched = resolve_test_data_dir(&c).unwrap_err();
-        let msg = describe_missing_test_data(&searched);
-        assert!(msg.contains("demo.db was not found") && msg.contains("Reinstall"));
-        assert!(msg.contains(&root.path().join("app").join("test-data").display().to_string()));
-        assert!(msg.contains(&root.path().join("cwd").join("test-data").display().to_string()));
+        let c = sample_data_candidates(Some(&root.path().join("app")), Some(&root.path().join("cwd")));
+        let searched = resolve_sample_data_dir(&c).unwrap_err();
+        let msg = describe_missing_sample_data(&searched);
+        assert!(msg.contains("The sample database was not found") && msg.contains("Reinstall"));
+        assert!(msg.contains(&root.path().join("app").join("sample-data").display().to_string()));
+        assert!(msg.contains(&root.path().join("cwd").join("sample-data").display().to_string()));
     }
 
     #[test]
@@ -1835,13 +1766,81 @@ mod dev_server_seed_tests {
         assert!(dev_ids(&settings).is_empty());
     }
 
+    // rc3 (Pat): the saved test server was turned on, so an upgrade kept it, and every start failed on `cargo`.
     #[test]
-    fn a_dev_server_the_user_turned_on_is_left_alone_in_a_release_build() {
+    fn an_upgrade_removes_our_test_server_even_when_on_and_keeps_the_users_own() {
         let mut settings = AppSettings::default();
         settings.mcp_servers = seeded_dev_servers(false);
         settings.mcp_servers[0].enabled = true;
+        let mut own = McpServerConfig::new("mine".into(), "Mine".into());
+        own.enabled = true;
+        own.command = Some("cargo".into());
+        settings.mcp_servers.push(own);
         ensure_default_servers_for(&mut settings, true);
-        assert_eq!(dev_ids(&settings).len(), 1);
+        assert_eq!(settings.mcp_servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["mine"]);
+        ensure_dev_test_server(&mut settings);
+        assert_eq!(dev_ids(&settings).len(), 1, "--enable-mcp-test still works in a release build");
+    }
+
+    // rc3 (Pat): settings written on Windows held a Mac path for the toolbox.
+    #[test]
+    fn an_upgrade_repairs_a_toolbox_path_from_another_computer() {
+        let stale = "/opt/homebrew/bin/no-such-folder/toolbox";
+        let mut settings = AppSettings::default();
+        let source = |id: &str, kind, command: &str| {
+            let mut s = DatabaseSourceConfig::new(id.into(), id.into(), kind);
+            s.enabled = true;
+            s.command = Some(command.into());
+            s
+        };
+        settings.database_toolbox.sources = vec![
+            source("New sqlite Source", SupportedDatabaseKind::Sqlite, stale),
+            source("warehouse", SupportedDatabaseKind::Postgres, stale),
+            source("windows", SupportedDatabaseKind::Postgres, "C:\\gone\\toolbox.exe"),
+            source("own", SupportedDatabaseKind::Postgres, "my-server"),
+            source(EMBEDDED_DEMO_SOURCE_ID, SupportedDatabaseKind::Sqlite, stale),
+        ];
+        settings.database_toolbox.sources[4].args = vec!["--tools-file".into(), "/old/demo-tools.yaml".into()];
+        ensure_default_servers_for(&mut settings, true);
+        let sources = &settings.database_toolbox.sources;
+        let installed = find_toolbox_binary();
+        assert_eq!(sources[0].command, None);
+        assert_eq!(sources[1].command, installed);
+        assert_eq!(sources[2].command, installed);
+        assert_eq!(sources[3].command.as_deref(), Some("my-server"));
+        assert!(sources[4].enabled && sources[4].args.is_empty() && sources[4].command.is_none());
+        assert_eq!(sources.len(), 5, "nothing the user set up is removed");
+    }
+
+    /// The same file drives the clean-host `upgrade-over-old` scenario.
+    #[test]
+    fn settings_saved_by_rc3_open_with_a_working_sample_and_no_test_server() {
+        let mut settings: AppSettings = serde_json::from_str(include_str!("../../scripts/ci/rc3-settings.json")).unwrap();
+        ensure_default_servers_for(&mut settings, true);
+        assert_eq!(settings.mcp_servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["users-own"]);
+        assert!(settings.always_on_tables.is_empty(), "the old sample's table no longer exists");
+        assert!(SAMPLE_REPLACED.load(std::sync::atomic::Ordering::SeqCst), "startup must read the new sample's tables");
+        let routes: Vec<_> = settings.database_toolbox.sources.iter().map(crate::actors::native_sqlite::route).collect();
+        assert!(matches!(&routes[0], crate::actors::native_sqlite::SqliteRoute::File(p) if p.ends_with(SAMPLE_DATABASE)));
+        assert!(matches!(&routes[1], crate::actors::native_sqlite::SqliteRoute::Incomplete(why) if why.contains("Open SQLite file")));
+        assert!(settings.database_toolbox.sources.iter().all(|s| s.command.is_none()));
+    }
+
+    #[test]
+    fn the_mcp_host_is_never_asked_to_start_a_program_for_a_sqlite_file() {
+        let mut settings = AppSettings::default();
+        settings.always_on_builtin_tools.push("sql_select".into());
+        settings.database_toolbox.enabled = true;
+        for (id, kind) in [("file", SupportedDatabaseKind::Sqlite), ("warehouse", SupportedDatabaseKind::Bigquery)] {
+            let mut s = DatabaseSourceConfig::new(id.into(), id.into(), kind);
+            s.enabled = true;
+            settings.database_toolbox.sources.push(s);
+        }
+        let on = |configs: Vec<McpServerConfig>| {
+            configs.into_iter().filter(|c| c.enabled && c.is_database_source).map(|c| c.id).collect::<Vec<_>>()
+        };
+        assert_eq!(on(settings.get_all_mcp_configs()), ["file", "warehouse"], "the chat still sees it as a source");
+        assert_eq!(on(settings.get_mcp_configs_to_start()), ["warehouse"]);
     }
 
     #[test]

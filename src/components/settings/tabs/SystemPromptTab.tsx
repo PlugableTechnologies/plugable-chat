@@ -1,3 +1,4 @@
+import { SupportCopyButton } from '../../SupportCopyButton';
 import { useState, useEffect } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { useSettingsStore, DEFAULT_SYSTEM_PROMPT } from '../../../store/settings-store';
@@ -90,6 +91,7 @@ export function SystemPromptTab({
             {error && (
                 <div className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">
                     {error}
+                    <div><SupportCopyButton shown={error} className="mt-1 !px-2 !py-0.5 !text-xs" /></div>
                 </div>
             )}
 

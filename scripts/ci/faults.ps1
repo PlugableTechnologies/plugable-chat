@@ -364,6 +364,12 @@ function Start-SlowMcpServer($Ctx, [string]$StartedFile, [int]$SleepSeconds = 60
 $Scenarios = [ordered]@{}
 function Register($name, $issue, $tags, $desc, [scriptblock]$body) { $Scenarios[$name] = @{ Name = $name; Issue = $issue; Tags = $tags; Desc = $desc; Body = $body } }
 
+function Assert-NoToolbox {
+    $found = @(Get-ChildItem $env:LOCALAPPDATA, $env:APPDATA, $InstallDir -Recurse -Filter "toolbox*.exe" -ErrorAction SilentlyContinue)
+    if ($found.Count) { return @("a separate database program was fetched for a SQLite file: $($found[0].FullName)") }
+    return @()
+}
+
 Register "sources-ui" "MCP-02" @("cpu") "installed app: open Sources, correct a bad address, find browser sign-in and edit" {
     param($ctx)
     $f = @(Start-Fresh $ctx); if ($f.Count) { return @{ Failures = $f } }
@@ -625,9 +631,14 @@ Register "upgrade-over-old" "stale files, resources" @("cpu") "install an older 
     $userFile = Join-Path $env:LOCALAPPDATA "plugable-chat\data\upgrade-sentinel.txt"
     New-Item -ItemType Directory -Force -Path (Split-Path $userFile) | Out-Null
     Set-Content $userFile "keep me"
+    # Settings as rc3 saved them on a tester's PC: our own test server on, the old sample on, a source with no file, a Mac path.
+    $config = Join-Path $env:APPDATA "plugable-chat\config.json"
+    New-Item -ItemType Directory -Force -Path (Split-Path $config) | Out-Null
+    Copy-Item (Join-Path $PSScriptRoot "rc3-settings.json") $config -Force
     $code = Install-App $Installer
     if ($code -ne 0) { $f += "upgrade installer exited with code $code" }
     if (Test-Path -LiteralPath $stale) { $f += "stale file survived the upgrade: foundry-libs\stale-sentinel.dll" }
+    if (Test-Path -LiteralPath (Join-Path $InstallDir "test-data")) { $f += "the old 232 MB test-data folder survived the upgrade" }
     if (-not (Test-Path -LiteralPath $userFile)) { $f += "user data was deleted by the upgrade" }
     # @(): Windows PowerShell 5.1 (the GPU box) gives a single object no .Count; PowerShell 7 (CI) does
     $entries = @(Get-UninstallEntries)
@@ -637,6 +648,22 @@ Register "upgrade-over-old" "stale files, resources" @("cpu") "install an older 
     $f += Get-RunFailures $run
     $f += Assert-Terminal $run.Records
     $f += Assert-PhaseOk $run.Records "ready"
+    $f += Assert-DatabaseRead $run.Records "Sample store" 5 "New sqlite Source"
+    $f += Assert-NoToolbox
+    return @{ Failures = $f }
+}
+
+# rc3 (Bob, Pat): Windows blocked the separate database program, so no SQLite file could be read, the sample included.
+Register "sqlite-without-toolbox" "rc3 Bob, Pat: SQLite blocked by Smart App Control" @("cpu") "fresh install, the sample and a user's own SQLite file (space and # in the name) are both read, and no database program is downloaded or started" {
+    param($ctx)
+    $f = @(Start-Fresh $ctx); if ($f.Count) { return @{ Failures = $f } }
+    $own = Join-Path $ctx.Dir "My store #1.db"
+    Copy-Item (Join-Path $InstallDir "sample-data\sample-store.db") $own
+    $run = Invoke-Smoke $ctx -EnvVars @{ PLUGABLE_ENABLE_DEMO_DB = "true"; PLUGABLE_SQLITE_FILE = $own }
+    $f += Get-RunFailures $run
+    $f += Assert-DatabaseRead $run.Records "Sample store" 5
+    $f += Assert-DatabaseRead $run.Records "My store #1" 5
+    $f += Assert-NoToolbox
     return @{ Failures = $f }
 }
 

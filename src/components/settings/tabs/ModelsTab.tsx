@@ -32,7 +32,7 @@ export function ModelsTab() {
     const [retryingGpu, setRetryingGpu] = useState(false);
     const [engineHealth, setEngineHealth] = useState<EngineHealth | null>(null);
     const [repairing, setRepairing] = useState(false);
-    const [repairDone, setRepairDone] = useState(false);
+    const [repairDone, setRepairDone] = useState('');
 
     const { downloads, downloadModel, cancelModelDownload } = useChatStore();
 
@@ -172,10 +172,9 @@ export function ModelsTab() {
     // history and the GPU-off switch, then run GPU setup.
     const handleRepair = async () => {
         setRepairing(true);
-        setRepairDone(false);
+        setRepairDone('');
         try {
-            await invoke('repair_engine');
-            setRepairDone(true);
+            setRepairDone(await invoke<string>('repair_engine'));
             setEngineHealth(await invoke<EngineHealth>('get_engine_health'));
         } catch (e) {
             setError(`Repair failed: ${e instanceof Error ? e.message : e}`);
@@ -298,6 +297,7 @@ export function ModelsTab() {
                 <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm flex items-center gap-2">
                     <AlertCircle size={16} />
                     {error}
+                    <SupportCopyButton shown={error} className="!px-2 !py-0.5 !text-xs" />
                     <button onClick={() => setError(null)} className="ml-auto text-red-500 hover:text-red-700">
                         <X size={14} />
                     </button>
@@ -388,7 +388,7 @@ export function ModelsTab() {
                                 >
                                     {repairing ? 'Repairing…' : 'Repair engine'}
                                 </button>
-                                {repairDone && <span className="text-green-700">Repaired. GPU components are downloading again.</span>}
+                                {repairDone && <span className="text-green-700">Repair finished. {repairDone}</span>}
                             </div>
                         </div>
                     );

@@ -109,9 +109,19 @@ pub fn server_originated_request(line: &str) -> Option<ServerOriginatedMessage> 
     Some(ServerOriginatedMessage { method, reply })
 }
 
+/// ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION
+const WINDOWS_POLICY_BLOCK: i32 = 4551;
+
 /// Why a stdio server could not start. A missing program names what usually provides it, because
 /// "program not found" alone does not tell a tester what to install (rc18: `cargo`).
 pub fn describe_spawn_error(command: &str, error: &std::io::Error) -> String {
+    if matches!(error.raw_os_error(), Some(WINDOWS_POLICY_BLOCK)) && cfg!(any(windows, test)) {
+        return format!(
+            "Windows blocked '{command}' (os error {WINDOWS_POLICY_BLOCK}). Smart App Control or a company policy does not allow this program. \
+             Plugable Chat itself is not affected, and SQLite files work without it. For other databases, ask your IT team to allow the program, \
+             or connect to a toolbox running on another computer over HTTP."
+        );
+    }
     if error.kind() != std::io::ErrorKind::NotFound {
         return format!("Failed to spawn MCP server process '{command}': {error}");
     }
@@ -1800,6 +1810,15 @@ mod spawn_error_tests {
         assert!(describe_spawn_error("python3", &missing).contains("Python"));
         let other = describe_spawn_error("my-server", &missing);
         assert!(other.contains("'my-server'") && other.contains("Settings > Tools"), "{other}");
+    }
+
+    // rc3 (Bob): "os error 4551" told the user neither what blocked the program nor what to do.
+    #[test]
+    fn a_program_windows_blocks_is_explained_with_a_next_step() {
+        let blocked = describe_spawn_error("toolbox.exe", &Error::from_raw_os_error(4551));
+        for part in ["Smart App Control", "4551", "SQLite files work without it", "IT team"] {
+            assert!(blocked.contains(part), "{blocked}");
+        }
     }
 
     #[test]

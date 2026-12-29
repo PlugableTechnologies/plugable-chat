@@ -113,6 +113,8 @@ pub enum TurnFailureKind {
     NetworkDropped,
     EngineError,
     EmptyAnswer { used_tools: bool },
+    /// The app ended the turn for a reason that is not an engine fault; the detail is the whole message.
+    AnswerStopped { used_tools: bool },
     /// A tool called straight from the model drop-down (no model involved) failed or timed out.
     ToolError,
 }
@@ -123,6 +125,7 @@ impl TurnFailureKind {
             Self::NetworkDropped => "network_dropped",
             Self::EngineError => "engine_error",
             Self::EmptyAnswer { .. } => "empty_answer",
+            Self::AnswerStopped { .. } => "answer_stopped",
             Self::ToolError => "tool_error",
         }
     }
@@ -146,12 +149,13 @@ impl TurnFailureKind {
                 format!("The model engine reported an error and this answer was stopped. Everything written so far is saved. {detail}"),
                 true,
             ),
+            Self::AnswerStopped { .. } => (detail.to_string(), false),
             Self::ToolError => (
                 format!("The tool did not give an answer, so this turn failed. Your message is saved. {detail} Press Retry to send it again."),
                 false,
             ),
         };
-        json!({ "error": error.trim(), "kind": self.as_str(), "retryable": !matches!(self, Self::NetworkDropped | Self::EmptyAnswer { used_tools: true }), "offerRepair": offer_repair })
+        json!({ "error": error.trim(), "kind": self.as_str(), "retryable": !matches!(self, Self::NetworkDropped | Self::EmptyAnswer { used_tools: true } | Self::AnswerStopped { used_tools: true }), "offerRepair": offer_repair })
     }
 }
 
@@ -170,6 +174,48 @@ pub fn clear_engine_error() {
     if let Ok(mut slot) = ENGINE_ERROR.lock() {
         *slot = None;
     }
+}
+
+/// Set while a request waits for an abandoned answer to finish. The Foundry SDK has no cancel, so a
+/// stopped answer keeps the engine until it ends by itself; without a word on screen that looks like a hang.
+pub static WAITING_FOR_PREVIOUS_ANSWER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub const PREVIOUS_ANSWER_STILL_RUNNING: &str =
+    "The previous answer has not stopped yet, so your question was not sent. Retry in a minute. If this message comes back, restart Plugable Chat.";
+
+/// The kind of an error the engine layer reported: waiting for the engine is not a fault in it.
+pub fn engine_failure_kind(error: &str, used_tools: bool) -> TurnFailureKind {
+    if error.contains(PREVIOUS_ANSWER_STILL_RUNNING) {
+        TurnFailureKind::AnswerStopped { used_tools }
+    } else {
+        TurnFailureKind::EngineError
+    }
+}
+
+/// What the model wrote before it began to repeat itself, so the repeats are not saved and shown to
+/// the next model as an example to follow.
+///
+/// Spaces and capitals are ignored, as they are when the repeat is detected.
+pub fn before_repetition(text: &str, pattern: &str) -> String {
+    let normal = |s: &str| -> Vec<(char, usize)> {
+        s.char_indices()
+            .filter(|(_, c)| !c.is_whitespace())
+            .flat_map(|(i, c)| c.to_lowercase().map(move |lower| (lower, i + c.len_utf8())))
+            .collect()
+    };
+    let (letters, unit) = (normal(text), normal(pattern));
+    let size = unit.len();
+    let is_unit = |end: usize| end >= size && letters[end - size..end].iter().zip(&unit).all(|(a, b)| a.0 == b.0);
+    // The reply can end part-way through a repeat.
+    let last = (size..=letters.len()).rev().find(|&end| size > 0 && is_unit(end));
+    let Some(mut first) = last else { return text.trim_end().to_string() };
+    let mut copies = 1;
+    while first >= size && is_unit(first - size) {
+        first -= size;
+        copies += 1;
+    }
+    if copies < 2 { return text.trim_end().to_string(); }
+    text[..letters[first - 1].1].to_string()
 }
 
 pub fn take_engine_error() -> Option<String> {
@@ -406,6 +452,26 @@ mod tests {
         let engine = TurnFailureKind::EngineError.event_payload("It closed unexpectedly.");
         assert_eq!(engine["offerRepair"], true);
         assert!(engine["error"].as_str().unwrap().contains("It closed unexpectedly."));
+    }
+
+    // rc3 (Bob): "The previous answer is still stopping" came with a Repair button that could not help.
+    #[test]
+    fn a_stopped_answer_is_one_plain_message_without_a_repair_button() {
+        let busy = engine_failure_kind(PREVIOUS_ANSWER_STILL_RUNNING, false).event_payload(PREVIOUS_ANSWER_STILL_RUNNING);
+        assert_eq!(busy["error"], PREVIOUS_ANSWER_STILL_RUNNING);
+        assert_eq!((busy["offerRepair"].clone(), busy["retryable"].clone()), (json!(false), json!(true)));
+        assert_eq!(engine_failure_kind("It closed unexpectedly.", false), TurnFailureKind::EngineError);
+        assert_eq!(TurnFailureKind::AnswerStopped { used_tools: true }.event_payload("x")["retryable"], false);
+    }
+
+    #[test]
+    fn repeats_are_cut_from_a_saved_partial_reply_and_ordinary_text_is_not() {
+        let looped = "There are three areas. I will check again. I will check again. I will check again. I will ch";
+        assert_eq!(before_repetition(looped, " I will check again."), "There are three areas. I will check again.");
+        assert_eq!(before_repetition(looped, "eck again. I will ch"), "There are three areas. I will check again. I will ch");
+        assert_eq!(before_repetition("A plain answer.", "plain"), "A plain answer.");
+        assert_eq!(before_repetition("é é é é", "é "), "é");
+        assert_eq!(before_repetition("Done. Try again.  try AGAIN. Try  again. Tr", "tryagain."), "Done. Try again.");
     }
 
     #[test]

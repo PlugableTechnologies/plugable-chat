@@ -1,3 +1,4 @@
+import { SupportCopyButton } from '../../SupportCopyButton';
 import { useEffect, useState } from 'react';
 import { Database, X, Loader2, AlertCircle, Layout, Check, ChevronRight, RefreshCw } from 'lucide-react';
 import { invoke } from '../../../lib/api';
@@ -112,7 +113,8 @@ export const DatabaseAttachmentModal = ({
                     {error && (
                         <div className="flex items-center gap-2 p-3 bg-red-50 text-red-700 rounded-lg text-sm">
                             <AlertCircle size={16} />
-                            <span>{error}</span>
+                            <span className="flex-1">{error}</span>
+                            <SupportCopyButton shown={error} className="!px-2 !py-0.5 !text-xs" />
                         </div>
                     )}
 

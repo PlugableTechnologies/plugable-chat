@@ -1,7 +1,7 @@
 // Models Plugable has tested end to end. Mirrors src-tauri/src/verified_models.rs; a test on each
 // side checks that the two lists agree, so change both together.
 //
-// Verified = the release gate (Chicago questions on a real GPU box, docs/gpu-validation.md) ran it
+// Verified = the release gate (the store questions, and before RC4 the Chicago questions, on a real GPU box, docs/gpu-validation.md) ran it
 // through the installed app. Anything else is "experimental": it may work, Plugable has not tested it.
 
 export interface VerifiedModel {
@@ -37,7 +37,8 @@ function versionOf(lower: string): string | undefined {
 }
 
 export function modelTrust(modelId: string): ModelTrust {
-    const lower = modelId.trim().toLowerCase();
+    // The Mac build of a tested model; the Mac release checks run it under this name.
+    const lower = modelId.trim().toLowerCase().replace(/^mlx-/, '');
     const fam = VERIFIED_MODELS.find((v) => familyMatches(lower, v.id));
     if (!fam) return 'experimental';
     const ver = versionOf(lower);

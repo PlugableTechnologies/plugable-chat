@@ -32,7 +32,7 @@ The ffmpeg link in `bootstrap-box.ps1` returned 404 on December 24, 2026. The sc
 | `infra/aws-gpu/bootstrap-box.ps1` | Sets up the box: failsafe, NVIDIA driver, WebView2, Node, ffmpeg, auto-logon | (part of the run) |
 | `infra/aws-gpu/ssm.sh` | Runs PowerShell on the box (debugging; needs `SPIKE_SSM=1`) | Free |
 | `infra/aws-gpu/run-in-session.ps1`, `capture.ps1` | Run things and record the screen inside the desktop session | (part of the run) |
-| `infra/aws-gpu/ask.sh` + `ask-app.ps1` + `chicago-questions.json` | Ask the installed app the Chicago crimes questions, one fresh launch each, and bring back screenshots | (part of the run) |
+| `infra/aws-gpu/ask.sh` + `ask-app.ps1` + `store-questions.json` | Ask the installed app the sample store questions, one fresh launch each, and bring back screenshots | (part of the run) |
 | `infra/aws-gpu/extend.sh` | Moves a box's hard stop to N minutes from now | Free |
 | `infra/aws-gpu/teardown.sh` | Destroys the box(es) and proves nothing billable is left | Free |
 
@@ -60,13 +60,12 @@ SPIKE_SSM=1 ./launch.sh                 # prints the instance id (also sets the 
 ./ssm.sh <id> "Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/PlugableTechnologies/plugable-chat/<sha>/infra/aws-gpu/bootstrap-box.ps1' -OutFile C:\gpu\bootstrap-box.ps1; powershell -File C:\gpu\bootstrap-box.ps1"
 aws ec2 reboot-instances --instance-ids <id>                    # auto-logon creates the desktop
 # deploy CI's gpu-tests / installer artifacts (lesson 9), then:
-OUT=./ask-out ./ask.sh <id> <model-id> <bucket>                 # Chicago crimes questions
+OUT=./ask-out ./ask.sh <id> <model-id> <bucket>                 # sample store questions
 ./teardown.sh                           # ALWAYS finish here; exits non-zero if anything is left
 ```
 
-Expected answers for the Chicago questions are in `chicago-questions.json`, computed from
-`test-data/demo.db` itself (for example 227,299 crimes; top types THEFT 52,813, BATTERY 41,130,
-CRIMINAL DAMAGE 25,135; 36,070 arrests; Austin the busiest area with 11,358; 407 homicides).
+Expected answers are in `store-questions.json`, counted by `scripts/make_sample_store.py` from the rows it writes. Results
+recorded below before 1.0.0-rc4 used the Chicago crimes sample that shipped until then.
 
 ## What the GPU box found about the app (2026-09-29)
 

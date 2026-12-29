@@ -1,13 +1,13 @@
 # One-conversation follow-up run on the GPU box (the rc14 crash scenario): the installed app answers every prompt
-# of chicago-followups.json in a single chat. Run in the desktop session (run-in-session.ps1).
-param([string]$Model = "qwen3.5-4b-cuda-gpu:4", [string]$AppDir = "C:\Program Files\plugable-chat", [string]$Prompts = "C:\gpu\chicago-followups.json", [switch]$FreshChats)
+# of store-followups.json in a single chat. Run in the desktop session (run-in-session.ps1).
+param([string]$Model = "qwen3.5-4b-cuda-gpu:4", [string]$AppDir = "C:\Program Files\plugable-chat", [string]$Prompts = "C:\gpu\store-followups.json", [switch]$FreshChats)
 $ErrorActionPreference = "Continue"
 $work = "C:\gpu\followups"
 New-Item -ItemType Directory -Force $work | Out-Null
 Remove-Item "$work\*" -Recurse -Force -ErrorAction SilentlyContinue
 $env:PLUGABLE_MODEL = $Model
 $env:PLUGABLE_ENABLE_DEMO_DB = "true"
-$env:PLUGABLE_ALWAYS_ON_TABLES = "embedded-demo::main.chicago_crimes"
+$env:PLUGABLE_ALWAYS_ON_TABLES = "embedded-demo::main.customers,embedded-demo::main.products,embedded-demo::main.orders,embedded-demo::main.order_items,embedded-demo::main.returns"
 $env:PLUGABLE_CHAT_HOME = "$work\home"
 $argList = @("--hidden", "--ephemeral") + $(if ($FreshChats) { @() } else { @("--same-chat") }) + @("--prompts-file", $Prompts, "--reply-file", "$work\replies.jsonl", "--exit-after-reply", "--reply-timeout-secs", "3600")
 $sw = [Diagnostics.Stopwatch]::StartNew()

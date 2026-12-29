@@ -132,12 +132,11 @@ impl Worker {
     async fn stream(
         &mut self,
         messages: &[ChatMessage],
-        sql: bool,
         tools: Option<Vec<crate::protocol::OpenAITool>>,
         output: &mpsc::UnboundedSender<String>,
         progress: &mut InferenceProgress,
     ) -> Result<(), String> {
-        let mut payload = serde_json::to_vec(&json!({"messages":messages,"sql":sql,"tools":tools}))
+        let mut payload = serde_json::to_vec(&json!({"messages":messages,"tools":tools}))
             .map_err(|_| "Invalid input")?;
         payload.push(b'\n');
         self.child
@@ -254,7 +253,6 @@ impl ModelGatewayActor {
                 chat_history_messages,
                 respond_to,
                 mut stream_cancel_rx,
-                mlx_sql,
                 native_tool_specs,
                 native_tool_calling_enabled,
                 ..
@@ -271,7 +269,7 @@ impl ModelGatewayActor {
                 }
                 // Cancelling drops the whole process. No stale tokens can cross into a later turn.
                 let mut progress = InferenceProgress::new();
-                let tools = if native_tool_calling_enabled && !mlx_sql {
+                let tools = if native_tool_calling_enabled {
                     native_tool_specs
                 } else {
                     None
@@ -282,7 +280,7 @@ impl ModelGatewayActor {
                         return;
                     }
                     result = timeout(Duration::from_secs(165), worker.as_mut().unwrap().stream(
-                        &chat_history_messages, mlx_sql, tools, &respond_to, &mut progress
+                        &chat_history_messages, tools, &respond_to, &mut progress
                     )) => result.unwrap_or_else(|_| Err(
                         "The local model timed out. Close other memory-intensive apps or try a shorter prompt.".into()
                     )),

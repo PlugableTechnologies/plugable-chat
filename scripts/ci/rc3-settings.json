@@ -1,0 +1,19 @@
+{
+  "mcp_servers": [
+    { "id": "mcp-test-server", "name": "mcp_test_server", "enabled": true, "transport": { "type": "stdio" },
+      "command": "cargo", "args": ["run", "--manifest-path", "mcp-test-server/Cargo.toml"], "env": {} },
+    { "id": "users-own", "name": "notes", "enabled": false, "transport": { "type": "http", "url": "http://127.0.0.1:9/mcp" },
+      "args": [], "env": {} }
+  ],
+  "always_on_builtin_tools": ["schema_search", "sql_select"],
+  "always_on_tables": [{ "source_id": "embedded-demo", "table_fq_name": "main.chicago_crimes" }],
+  "database_toolbox": {
+    "enabled": true,
+    "sources": [
+      { "id": "embedded-demo", "name": "Chicago Crimes Demo", "kind": "sqlite", "enabled": true, "transport": { "type": "stdio" },
+        "command": "/opt/homebrew/bin/toolbox", "args": ["--tools-file", "C:\\gone\\demo-tools.yaml", "--stdio"], "env": {} },
+      { "id": "db-1", "name": "New sqlite Source", "kind": "sqlite", "enabled": true, "transport": { "type": "stdio" },
+        "command": "/opt/homebrew/bin/toolbox", "args": [], "env": {} }
+    ]
+  }
+}

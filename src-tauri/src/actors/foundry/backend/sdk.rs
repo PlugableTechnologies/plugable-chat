@@ -110,6 +110,31 @@ fn get_or_create_manager(
 // does not stop decoding, so retain exclusive ownership through the last chunk.
 static GENERATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// How long a question waits for a stopped answer that is still running. rc3 gave up after 30 seconds
+/// (Bob), but an answer cut off early can have thousands of tokens left.
+const PREVIOUS_ANSWER_WAIT: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
+async fn wait_for_engine(
+    slot: &'static tokio::sync::Mutex<()>,
+    limit: std::time::Duration,
+) -> Option<tokio::sync::MutexGuard<'static, ()>> {
+    use crate::turn_failure::WAITING_FOR_PREVIOUS_ANSWER as WAITING;
+    use std::sync::atomic::Ordering;
+    if let Ok(lease) = slot.try_lock() {
+        return Some(lease);
+    }
+    // Cleared on drop, because Stop drops this future in the middle of the wait.
+    struct Waiting;
+    impl Drop for Waiting {
+        fn drop(&mut self) {
+            WAITING.store(false, Ordering::SeqCst);
+        }
+    }
+    WAITING.store(true, Ordering::SeqCst);
+    let _waiting = Waiting;
+    tokio::time::timeout(limit, slot.lock()).await.ok()
+}
+
 fn finish_abandoned_stream<S>(mut stream: S, lease: tokio::sync::MutexGuard<'static, ()>)
 where
     S: futures::Stream + Unpin + Send + 'static,
@@ -980,12 +1005,12 @@ impl SdkBackend {
                 outcome.cancelled = true;
                 return outcome;
             }
-            guard = tokio::time::timeout(std::time::Duration::from_secs(30), GENERATION.lock()) => {
+            guard = wait_for_engine(&GENERATION, PREVIOUS_ANSWER_WAIT) => {
                 match guard {
-                    Ok(lease) => lease,
-                    Err(_) => {
+                    Some(lease) => lease,
+                    None => {
                         outcome.error = Some(BackendError::Client(
-                            "The previous answer is still stopping. Wait a moment and try again. If this persists, restart Plugable Chat.".into(),
+                            crate::turn_failure::PREVIOUS_ANSWER_STILL_RUNNING.into(),
                         ));
                         return outcome;
                     }
@@ -1018,7 +1043,10 @@ impl SdkBackend {
         let mut client = model.create_chat_client();
         let reasoning_capped = req.supports_reasoning && req.supports_reasoning_effort;
         let family_cap: u64 = match req.family {
-            ModelFamily::GptOss | ModelFamily::Qwen => 16384,
+            ModelFamily::GptOss => 16384,
+            // A Qwen answer that starts to repeat itself is stopped on screen but runs to this cap in
+            // the engine, and the next question waits for it. Long writing has its own path above.
+            ModelFamily::Qwen => 8192,
             ModelFamily::Phi | ModelFamily::Generic => {
                 if reasoning_capped { 8192 } else { 16384 }
             }

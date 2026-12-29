@@ -69,7 +69,7 @@ function LaunchAsStandardUser() {
     schtasks /create /tn life-launch-std /tr C:\gpu\life-launch.cmd /sc once /st 00:00 /ru $StandardUser /rp $stdPassword /rl limited /f | Out-Null
     schtasks /run /tn life-launch-std | Out-Null
 }
-$needed = @("plugable-chat.exe", "uninstall.exe", "foundry-libs", "test-data\demo.db")
+$needed = @("plugable-chat.exe", "uninstall.exe", "foundry-libs", "sample-data\sample-store.db")
 
 # 0. who are we
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
@@ -92,6 +92,7 @@ $sw = [Diagnostics.Stopwatch]::StartNew()
 $code = Install
 Check "fresh install exit code 0" ($code -eq 0) "(exit $code, $([int]$sw.Elapsed.TotalSeconds) s)"
 foreach ($n in $needed) { Check "installed: $n" (Test-Path "$Dir\$n") }
+Check "no test-data folder" (-not (Test-Path "$Dir\test-data"))
 $entry = AnyUninstallEntry
 Check "uninstall entry registered" ($null -ne $entry)
 if ($perMachine) {

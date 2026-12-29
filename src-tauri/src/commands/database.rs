@@ -72,6 +72,15 @@ pub struct SchemaRefreshSummary {
     pub errors: Vec<String>,
 }
 
+impl SchemaRefreshSummary {
+    /// One line for the log and the clean-host tests: what was read, then what was not.
+    pub fn describe(&self) -> String {
+        let read = self.sources.iter().map(|s| format!("{} ({} tables)", s.source_name, s.tables.len()));
+        let failed = self.errors.iter().map(|e| format!("not read: {e}"));
+        read.chain(failed).collect::<Vec<_>>().join("; ")
+    }
+}
+
 /// A conflict between table names across sources
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct TableNameConflict {
@@ -204,8 +213,7 @@ pub async fn check_table_name_conflicts(
 pub enum RefreshBlocker {
     EmbeddingNotReady,
     ToolboxNotDownloaded,
-    ToolboxFailedToStart(String),
-    DemoDataMissing(String),
+    ConnectFailed(String),
 }
 
 impl RefreshBlocker {
@@ -214,8 +222,7 @@ impl RefreshBlocker {
         match self {
             RefreshBlocker::EmbeddingNotReady => "embedding model not ready".to_string(),
             RefreshBlocker::ToolboxNotDownloaded => "toolbox not downloaded".to_string(),
-            RefreshBlocker::ToolboxFailedToStart(stderr) => format!("toolbox failed to start: {}", stderr),
-            RefreshBlocker::DemoDataMissing(detail) => format!("demo database not found: {}", detail),
+            RefreshBlocker::ConnectFailed(detail) => format!("could not connect: {}", detail),
         }
     }
 
@@ -240,48 +247,36 @@ pub fn refresh_blocked_by_settings(config: &DatabaseToolboxConfig) -> Option<Str
     })
 }
 
-/// Decide whether a toolbox start error means the binary is absent or the binary ran and failed.
-pub fn classify_toolbox_start_error(error: &str, toolbox_present: bool) -> RefreshBlocker {
-    if !toolbox_present
-        || error.contains(crate::toolbox_install::TOOLBOX_MISSING_MESSAGE)
-        || error.contains("No command specified")
-    {
+/// Decide whether a connection error means the toolbox is absent or something ran and failed.
+pub fn classify_connect_error(error: &str) -> RefreshBlocker {
+    if error.contains(crate::toolbox_install::TOOLBOX_MISSING_MESSAGE) || error.contains("No command specified") {
         RefreshBlocker::ToolboxNotDownloaded
     } else {
-        RefreshBlocker::ToolboxFailedToStart(error.trim().to_string())
+        RefreshBlocker::ConnectFailed(error.trim().to_string())
     }
 }
 
-/// First missing prerequisite for refreshing `config`, if any. Order: the embedding model,
-/// the toolbox, then the demo data the toolbox serves.
-pub fn first_blocker(
-    embedding_ready: bool,
-    needs_toolbox: bool,
-    toolbox_present: bool,
-    demo_data_problem: Option<String>,
-) -> Option<RefreshBlocker> {
+/// First missing prerequisite, if any. Order: the embedding model, then the toolbox.
+pub fn first_blocker(embedding_ready: bool, waits_for_toolbox: bool, toolbox_present: bool) -> Option<RefreshBlocker> {
     if !embedding_ready {
         return Some(RefreshBlocker::EmbeddingNotReady);
     }
-    if needs_toolbox && !toolbox_present {
-        return Some(RefreshBlocker::ToolboxNotDownloaded);
-    }
-    demo_data_problem.map(RefreshBlocker::DemoDataMissing)
+    (waits_for_toolbox && !toolbox_present).then_some(RefreshBlocker::ToolboxNotDownloaded)
 }
 
+/// What stops a refresh. With `every_source`, one source waiting for the toolbox is enough;
+/// otherwise the refresh goes ahead for the sources that can be read now.
 async fn current_blocker(
     embedding_state: &EmbeddingModelState,
     config: &DatabaseToolboxConfig,
+    every_source: bool,
 ) -> Option<RefreshBlocker> {
     let embedding_ready = embedding_state.cpu_model.read().await.is_some();
-    let needs_toolbox = crate::toolbox_install::needs_app_managed_toolbox(config);
-    let toolbox_present = !needs_toolbox || crate::settings::find_toolbox_binary().is_some();
-    let demo_problem = if needs_toolbox {
-        crate::settings::demo_data_problem()
-    } else {
-        None
-    };
-    first_blocker(embedding_ready, needs_toolbox, toolbox_present, demo_problem)
+    let mut enabled = config.sources.iter().filter(|s| s.enabled);
+    let needs = crate::toolbox_install::needs_app_managed_toolbox;
+    let waits = if every_source { enabled.any(needs) } else { enabled.all(needs) };
+    let toolbox_present = !waits || crate::settings::find_toolbox_binary().is_some();
+    first_blocker(embedding_ready, waits, toolbox_present)
 }
 
 /// Longest the automatic retry waits for the embedding model and toolbox (a first run
@@ -307,7 +302,7 @@ fn schedule_auto_retry(app_handle: &AppHandle) {
                 break None; // the user switched the sources off meanwhile
             }
             let embedding_state = app.state::<EmbeddingModelState>();
-            match current_blocker(&embedding_state, &config).await {
+            match current_blocker(&embedding_state, &config, true).await {
                 None => break Some(config),
                 Some(RefreshBlocker::ToolboxNotDownloaded)
                     if !crate::toolbox_install::download_in_progress()
@@ -423,7 +418,7 @@ async fn refresh_database_schemas_inner(
     // alongside the embedding-model download instead of after it.
     crate::toolbox_install::spawn_download_if_needed(app_handle, toolbox_config);
 
-    if let Some(blocker) = current_blocker(embedding_state, toolbox_config).await {
+    if let Some(blocker) = current_blocker(embedding_state, toolbox_config, false).await {
         println!("[SchemaRefresh] Blocked: {}", blocker.reason());
         if allow_auto_retry && blocker.clears_by_waiting() {
             schedule_auto_retry(app_handle);
@@ -439,22 +434,30 @@ async fn refresh_database_schemas_inner(
     };
     drop(model_guard);
 
-    if let Err(start_error) = ensure_toolbox_running(&handles.database_toolbox_tx, toolbox_config).await {
-        let blocker = classify_toolbox_start_error(&start_error, crate::settings::find_toolbox_binary().is_some());
-        println!("[SchemaRefresh] Blocked: {}", blocker.reason());
-        if allow_auto_retry && blocker.clears_by_waiting() {
-            schedule_auto_retry(app_handle);
+    let mut source_errors = match ensure_toolbox_running(&handles.database_toolbox_tx, toolbox_config).await {
+        Ok(source_errors) => source_errors,
+        Err(start_error) => {
+            let blocker = classify_connect_error(&start_error);
+            println!("[SchemaRefresh] Blocked: {}", blocker.reason());
+            if allow_auto_retry && blocker.clears_by_waiting() {
+                schedule_auto_retry(app_handle);
+            }
+            return Err(schema_refresh_failure_message(&blocker.reason()));
         }
-        return Err(schema_refresh_failure_message(&blocker.reason()));
+    };
+    if allow_auto_retry && source_errors.values().any(|e| classify_connect_error(e).clears_by_waiting()) {
+        schedule_auto_retry(app_handle);
     }
 
     let mut refreshed_sources = Vec::new();
     let mut errors = Vec::new();
 
     for source in sources {
-        match refresh_schema_cache_for_source(app_handle, handles, &source, embedding_model.clone())
-            .await
-        {
+        let refreshed = match source_errors.remove(&source.id) {
+            Some(error) => Err(classify_connect_error(&error).reason()),
+            None => refresh_schema_cache_for_source(app_handle, handles, &source, embedding_model.clone()).await,
+        };
+        match refreshed {
             Ok(status) => refreshed_sources.push(status),
             Err(err) => {
                 let msg = format!("{} ({}): {}", source.name, source.id, err);
@@ -950,11 +953,59 @@ pub async fn set_schema_table_enabled(
 
 // ============ Helper Functions ============
 
+/// What to tell the user before a turn when some databases cannot be read.
+#[derive(Debug, Default, PartialEq)]
+pub struct UnreadableSources {
+    /// Every attached table is in a database that cannot be read, so the question has no data.
+    pub blocks_turn: Option<String>,
+    /// Another database that is on cannot be read; the question goes ahead without it. Given once
+    /// per problem, not on every message.
+    pub notice: Option<String>,
+    /// The same fact for the model, on every message, so it does not guess at data it cannot read.
+    pub for_model: Option<String>,
+}
+
+/// `asked` holds the source of every table the user attached to this question, when nothing else is attached.
+/// A table that is on for every chat does not count: "what is 2 + 2?" must still be answered.
+pub fn unreadable_sources(
+    config: &DatabaseToolboxConfig,
+    source_errors: &HashMap<String, String>,
+    asked: &[&str],
+) -> UnreadableSources {
+    static ALREADY_SAID: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+    let describe = |ids: &dyn Fn(&str) -> bool| {
+        config
+            .sources
+            .iter()
+            .filter(|s| ids(&s.id))
+            .filter_map(|s| {
+                let error = source_errors.get(&s.id)?.trim().trim_end_matches('.');
+                Some(format!("The database \"{}\" could not be read. {error}.", s.name))
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    if !asked.is_empty() && asked.iter().all(|id| source_errors.contains_key(*id)) {
+        return UnreadableSources {
+            blocks_turn: Some(format!("{} Your question was not sent to the model.", describe(&|id| asked.contains(&id)))),
+            ..Default::default()
+        };
+    }
+    let text = describe(&|_| true);
+    let mut said = ALREADY_SAID.lock().unwrap_or_else(|e| e.into_inner());
+    let new = !text.is_empty() && *said != text;
+    *said = text.clone();
+    let for_model = (!text.is_empty()).then(|| {
+        format!("{text} If the question needs that data, say it cannot be read. Never guess its contents.")
+    });
+    UnreadableSources { blocks_turn: None, for_model, notice: new.then(|| format!("{text} Answers will not use it.")) }
+}
+
 /// Ensure the database toolbox process is running
 pub async fn ensure_toolbox_running(
     toolbox_tx: &tokio::sync::mpsc::Sender<DatabaseToolboxMsg>,
     config: &DatabaseToolboxConfig,
-) -> Result<(), String> {
+) -> Result<HashMap<String, String>, String> {
     println!(
         "[SchemaRefresh] Ensuring toolbox is running (enabled={}, sources={})",
         config.enabled,
@@ -1009,7 +1060,8 @@ pub async fn ensure_toolbox_running(
             println!("[SchemaRefresh] Forcing toolbox restart to sync connections...");
         } else {
             println!("[SchemaRefresh] ✓ Toolbox already running with all sources connected");
-            return Ok(());
+            // Connected once is not readable now: a file can be moved or its drive unplugged.
+            return Ok(crate::actors::native_sqlite::unreadable(&config.sources).await);
         }
     }
 
@@ -1040,20 +1092,18 @@ pub async fn ensure_toolbox_running(
             "Database toolbox actor unavailable".to_string()
         })?;
 
-    match start_result {
-        Ok(()) => {
-            println!("[SchemaRefresh] ✓ Toolbox started successfully");
-            Ok(())
-        }
-        Err(msg) if msg.contains("already running") => {
-            println!("[SchemaRefresh] ✓ Toolbox already running");
-            Ok(())
-        }
-        Err(err) => {
-            println!("[SchemaRefresh] ❌ Toolbox start failed: {}", err);
-            Err(err)
-        }
+    if let Err(err) = start_result {
+        println!("[SchemaRefresh] ❌ No database source connected: {}", err);
+        return Err(err);
     }
+    let (tx, rx) = oneshot::channel();
+    toolbox_tx
+        .send(DatabaseToolboxMsg::GetStatus { reply_to: tx })
+        .await
+        .map_err(|e| e.to_string())?;
+    let status = rx.await.map_err(|_| "Database toolbox actor unavailable".to_string())?;
+    println!("[SchemaRefresh] ✓ {} source(s) connected", status.connected_sources.len());
+    Ok(status.source_errors)
 }
 
 /// Enumerate schemas for a database source
@@ -1698,43 +1748,57 @@ mod refresh_blocker_tests {
             "Schema refresh failed: toolbox not downloaded"
         );
         assert_eq!(
-            schema_refresh_failure_message(&RefreshBlocker::ToolboxFailedToStart("boom on stderr".into()).reason()),
-            "Schema refresh failed: toolbox failed to start: boom on stderr"
+            schema_refresh_failure_message(&RefreshBlocker::ConnectFailed("boom on stderr".into()).reason()),
+            "Schema refresh failed: could not connect: boom on stderr"
         );
     }
 
     #[test]
-    fn embedding_is_reported_before_the_toolbox_and_the_toolbox_before_demo_data() {
-        assert_eq!(first_blocker(false, true, false, Some("x".into())), Some(RefreshBlocker::EmbeddingNotReady));
-        assert_eq!(first_blocker(true, true, false, Some("x".into())), Some(RefreshBlocker::ToolboxNotDownloaded));
-        assert_eq!(first_blocker(true, true, true, Some("x".into())), Some(RefreshBlocker::DemoDataMissing("x".into())));
-        assert_eq!(first_blocker(true, true, true, None), None);
+    fn embedding_is_reported_before_the_toolbox() {
+        assert_eq!(first_blocker(false, true, false), Some(RefreshBlocker::EmbeddingNotReady));
+        assert_eq!(first_blocker(true, true, false), Some(RefreshBlocker::ToolboxNotDownloaded));
+        assert_eq!(first_blocker(true, true, true), None);
+        assert_eq!(first_blocker(true, false, false), None);
     }
 
     #[test]
-    fn a_toolbox_that_is_not_needed_never_blocks() {
-        assert_eq!(first_blocker(true, false, false, None), None);
-    }
-
-    #[test]
-    fn a_missing_binary_is_not_downloaded_but_a_running_binary_that_failed_is_a_start_failure() {
-        assert_eq!(classify_toolbox_start_error("anything", false), RefreshBlocker::ToolboxNotDownloaded);
+    fn a_missing_toolbox_is_told_apart_from_a_connection_that_failed() {
         assert_eq!(
-            classify_toolbox_start_error(crate::toolbox_install::TOOLBOX_MISSING_MESSAGE, true),
+            classify_connect_error(crate::toolbox_install::TOOLBOX_MISSING_MESSAGE),
             RefreshBlocker::ToolboxNotDownloaded
         );
         assert_eq!(
-            classify_toolbox_start_error("  Error: bad tools file\n", true),
-            RefreshBlocker::ToolboxFailedToStart("Error: bad tools file".into())
+            classify_connect_error("  Error: bad tools file\n"),
+            RefreshBlocker::ConnectFailed("Error: bad tools file".into())
         );
+    }
+
+    // rc3 (Bob): the toolbox was blocked, the model was asked anyway, and it went round in circles.
+    #[test]
+    fn a_question_about_an_unreadable_database_stops_and_any_other_question_gets_one_notice() {
+        let source = |id: &str| DatabaseSourceConfig::new(id.into(), id.to_uppercase(), SupportedDatabaseKind::Sqlite);
+        let config = DatabaseToolboxConfig { enabled: true, sources: vec![source("good"), source("bad")] };
+        let errors = HashMap::from([("bad".to_string(), "The file was moved.".to_string())]);
+        let stopped = unreadable_sources(&config, &errors, &["bad"]);
+        assert_eq!(
+            stopped.blocks_turn.as_deref(),
+            Some("The database \"BAD\" could not be read. The file was moved. Your question was not sent to the model.")
+        );
+        let first = unreadable_sources(&config, &errors, &["good", "bad"]);
+        assert_eq!(first.blocks_turn, None);
+        assert!(first.notice.unwrap().ends_with("Answers will not use it."));
+        let again = unreadable_sources(&config, &errors, &[]);
+        assert_eq!((again.blocks_turn, again.notice), (None, None), "said once");
+        assert!(again.for_model.unwrap().contains("Never guess"));
+        assert_eq!(unreadable_sources(&config, &HashMap::new(), &[]), UnreadableSources::default());
+        assert!(unreadable_sources(&config, &errors, &[]).notice.is_some(), "it broke again after working");
     }
 
     #[test]
     fn only_download_and_embedding_blockers_clear_by_waiting() {
         assert!(RefreshBlocker::EmbeddingNotReady.clears_by_waiting());
         assert!(RefreshBlocker::ToolboxNotDownloaded.clears_by_waiting());
-        assert!(!RefreshBlocker::ToolboxFailedToStart("x".into()).clears_by_waiting());
-        assert!(!RefreshBlocker::DemoDataMissing("x".into()).clears_by_waiting());
+        assert!(!RefreshBlocker::ConnectFailed("x".into()).clears_by_waiting());
     }
 }
 

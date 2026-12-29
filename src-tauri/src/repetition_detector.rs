@@ -51,17 +51,7 @@ impl RepetitionDetector {
             .flat_map(|c| c.to_lowercase())
             .collect();
         
-        if let Some((pattern, reps)) = self.detect_in_string(&normalized) {
-            // Return a snippet of the normalized pattern to indicate what was found
-            let preview = if pattern.len() > 50 {
-                format!("{}...", &pattern[..47])
-            } else {
-                pattern
-            };
-            return Some((format!("{} (normalized)", preview), reps));
-        }
-
-        None
+        self.detect_in_string(&normalized)
     }
 
     /// Core detection logic using period analysis.
@@ -101,7 +91,9 @@ impl RepetitionDetector {
                 let pattern_char_len = pattern.chars().count();
                 
                 // Trigger based on total "meat" of the repetition
-                if pattern_char_len * reps > self.score_threshold {
+                // A long table rule or row of dashes is formatting, not a stuck model.
+                let limit = if pattern.chars().any(char::is_alphanumeric) { self.score_threshold } else { self.score_threshold * 10 };
+                if pattern_char_len * reps > limit {
                     return Some((pattern.to_string(), reps));
                 }
             }

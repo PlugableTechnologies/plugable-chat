@@ -1,4 +1,4 @@
-import { failedTurnNotice, type ChatErrorPayload } from './failed-turn';
+import { failedTurnNotice, type ChatErrorPayload, lastQuestionId } from './failed-turn';
 import { appendTokenToBuffer } from './streaming-buffer';
 import { embeddingEventToAction, epEventToAction } from './operations';
 import { planFallback } from './fallback';
@@ -55,7 +55,7 @@ let unlistenServiceRestartStarted: (() => void) | undefined;
 let unlistenServiceRestartComplete: (() => void) | undefined;
 let unlistenSystemPrompt: (() => void) | undefined;
 let unlistenRagProgress: (() => void) | undefined;
-let unlistenModelStuck: (() => void) | undefined;
+let unlistenChatProgress: (() => void) | undefined;
 let unlistenModelFallback: (() => void) | undefined;
 let unlistenChatNotice: (() => void) | undefined;
 let unlistenEmbeddingInit: (() => void) | undefined;
@@ -91,7 +91,7 @@ interface ListenerSliceDeps {
     downloadModel: (modelName: string, label?: string) => Promise<boolean>;
     operations: import('./operations').OperationsMap;
     setModelIncompatibleNotice: (notice: ModelIncompatibleNotice | null) => void;
-    setChatNotice: (notice: { level: 'warning' | 'error'; text: string; actions?: Array<'retry' | 'repair'> } | null) => void;
+    setChatNotice: (notice: { level: 'warning' | 'error'; text: string; actions?: Array<'retry' | 'repair'>; questionId?: string } | null) => void;
     setGpuAssessment: (a: GpuAssessment | null) => void;
     
     // Model state
@@ -466,7 +466,7 @@ export const createListenerSlice: StateCreator<
                 const stopped = failedTurnNotice(event.payload);
                 if (stopped) {
                     // A tool that failed never wrote a word: drop the empty answer so Retry does not stack a second one.
-                    if (event.payload.kind === 'tool_error' || event.payload.kind === 'empty_answer') {
+                    if (['tool_error', 'empty_answer', 'answer_stopped'].includes(event.payload.kind ?? '')) {
                         const messages = get().chatMessages;
                         const last = messages[messages.length - 1];
                         if (last?.role === 'assistant' && !last.toolCalls?.length &&
@@ -475,7 +475,7 @@ export const createListenerSlice: StateCreator<
                         }
                     }
                     set({ assistantStreamingActive: false } as any);
-                    get().setChatNotice(stopped);
+                    get().setChatNotice({ ...stopped, questionId: lastQuestionId(get().chatMessages) });
                     return;
                 }
                 set({
@@ -917,21 +917,13 @@ export const createListenerSlice: StateCreator<
             });
             const unlistenSidebarSearch = () => { sidebarUpdateListener(); sidebarSearchModeListener(); };
 
-            // Model stuck listener
-            const modelStuckListener = await listen<{ pattern: string; repetitions: number; score: number }>('model-stuck', (event) => {
-                const { pattern, repetitions } = event.payload;
-                console.warn(`[ChatStore] 🛑 Model stuck in loop: "${pattern}" repeated ${repetitions} times`);
-                set({ 
-                    modelStuckWarning: `Model appeared stuck in a loop (repeated "${pattern}"). Response was automatically cancelled.`,
-                    statusBarDismissed: false
+            // Why a turn is still waiting, e.g. the engine is finishing a stopped answer.
+            const chatProgressListener = await listen<{ message: string }>('chat-progress', (event) => {
+                if (!get().assistantStreamingActive) return;
+                set({
+                    operationStatus: { type: 'streaming', message: event.payload.message, startTime: Date.now() },
+                    statusBarDismissed: false,
                 } as any);
-                
-                setTimeout(() => {
-                    const state = get();
-                    if ((state as any).modelStuckWarning?.includes(pattern)) {
-                        set({ modelStuckWarning: null } as any);
-                    }
-                }, 15000);
             });
 
             // App notices travel on their own event, never as chat tokens, so they are not
@@ -1252,7 +1244,7 @@ export const createListenerSlice: StateCreator<
                 chatErrorListener();
                 chatWarningListener();
                 modelSelectedListener();
-                modelStuckListener();
+                chatProgressListener();
                 modelFallbackListener();
                 chatNoticeListener();
                 toolBlockedListener();
@@ -1307,7 +1299,7 @@ export const createListenerSlice: StateCreator<
             unlistenSystemPrompt = systemPromptListener;
             unlistenChatSaved = chatSavedListener;
             unlistenSidebarUpdate = unlistenSidebarSearch;
-            unlistenModelStuck = modelStuckListener;
+            unlistenChatProgress = chatProgressListener;
             unlistenModelFallback = modelFallbackListener;
             unlistenChatNotice = chatNoticeListener;
             unlistenDownloadProgress = downloadProgressListener;
@@ -1352,7 +1344,7 @@ export const createListenerSlice: StateCreator<
         if (unlistenToolBlocked) { unlistenToolBlocked(); unlistenToolBlocked = undefined; }
         if (unlistenChatSaved) { unlistenChatSaved(); unlistenChatSaved = undefined; }
         if (unlistenSidebarUpdate) { unlistenSidebarUpdate(); unlistenSidebarUpdate = undefined; }
-        if (unlistenModelStuck) { unlistenModelStuck(); unlistenModelStuck = undefined; }
+        if (unlistenChatProgress) { unlistenChatProgress(); unlistenChatProgress = undefined; }
         if (unlistenModelFallback) { unlistenModelFallback(); unlistenModelFallback = undefined; }
         if (unlistenChatNotice) { unlistenChatNotice(); unlistenChatNotice = undefined; }
         if (unlistenToolCallsPending) { unlistenToolCallsPending(); unlistenToolCallsPending = undefined; }

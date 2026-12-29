@@ -114,8 +114,8 @@
       "expected": "Complete all 50 with at least 48 exact answers and no tools"
     },
     "MODEL-05": {
-      "fixture": "Chicago",
-      "expected": "Answer all seven reference questions correctly"
+      "fixture": "Store",
+      "expected": "Answer all eight reference questions correctly"
     },
     "SOAK-01": {
       "fixture": "mixed workload",
@@ -123,7 +123,7 @@
     },
     "SETUP-05": {
       "fixture": "fresh database settings",
-      "expected": "Prepare the Chicago sample only on request and leave it inactive until enabled"
+      "expected": "Add the sample store only on request and leave it inactive until enabled"
     }
   }
 }

@@ -1,4 +1,4 @@
-//! Commands for detecting and installing the MCP Database Toolbox used by the demo database.
+//! Commands for detecting and installing the MCP Database Toolbox and preparing SQLite files.
 
 use crate::settings::find_toolbox_binary;
 use crate::toolbox_install::{install_pinned_toolbox, toolbox_download_spec, TOOLBOX_VERSION};
@@ -169,6 +169,6 @@ mod sqlite_tests {
 }
 
 #[tauri::command]
-pub fn prepare_chicago_sample() -> crate::settings::DatabaseSourceConfig {
+pub fn prepare_sample_store() -> crate::settings::DatabaseSourceConfig {
     crate::settings::default_demo_database_source()
 }

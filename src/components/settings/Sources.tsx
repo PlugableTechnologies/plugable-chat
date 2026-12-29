@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '../../lib/api';
+import { SupportCopyButton } from '../SupportCopyButton';
 import { parseSource } from '../../lib/source-import';
 import { createNewServerConfig, useSettingsStore, type McpServerConfig, type McpTool } from '../../store/settings-store';
 
@@ -9,8 +10,7 @@ const choices = ['Server URL', 'Local program', 'Import JSON'] as const;
 
 export function Sources() {
     const { settings, setActiveTab, serverStatuses, addMcpServer, updateMcpServer } = useSettingsStore();
-    const [sqlite, setSqlite] = useState<{name: string; tables: string[]; args: string[]; command: string}>();
-    const [install, setInstall] = useState<string>();
+    const [sqlite, setSqlite] = useState<{name: string; tables: string[]; args: string[]}>();
     const [mode, choose] = useState<typeof choices[number]>('Server URL');
     const [name, rename] = useState('');
     const [address, changeAddress] = useState('');
@@ -44,20 +44,12 @@ export function Sources() {
         }
     }, [settings?.mcp_servers]);
 
-    async function browseDatabase(download = false) {
+    async function browseDatabase() {
         wait(true);
         fail('');
         try {
-            const status = await invoke<{toolbox_path?: string; download_supported: boolean; download_size_bytes?: number}>('get_toolbox_install_status');
-            const command = status.toolbox_path || (download ? await invoke<string>('install_toolbox') : null);
-            if (!command) {
-                if (!status.download_supported) throw new Error('Install MCP Database Toolbox to open SQLite databases.');
-                setInstall(status.download_size_bytes ? Math.ceil(status.download_size_bytes / 1048576) + ' MB' : 'size unavailable');
-                return;
-            }
-            setInstall(undefined);
             const file = await invoke<{name: string; tables: string[]; args: string[]} | null>('choose_sqlite_source');
-            if (file) setSqlite({ ...file, command });
+            if (file) setSqlite(file);
         } catch (e) { fail(String(e)); }
         finally { wait(false); }
     }
@@ -68,10 +60,7 @@ export function Sources() {
             if (!database) throw new Error('Reopen Sources to load database settings.');
             if (database.sources.some(s => s.name.toLowerCase() === file.name.toLowerCase()))
                 throw new Error('This name is already in use. Choose another connection name.');
-            const config = { ...createNewServerConfig(), name: file.name, command: file.command,
-                args: file.args, defer_tools: false, python_name: undefined };
-            const available = await invoke<McpTool[]>('test_mcp_server_config', {config});
-            if (!available.some(tool => tool.name === 'sqlite-sql')) throw new Error('Database component could not discover the SQLite tool.');
+            const config = { ...createNewServerConfig(), name: file.name, args: file.args, defer_tools: false, python_name: undefined };
             await useSettingsStore.getState().updateDatabaseToolboxConfig({
                 enabled: true, sources: [...database.sources, { ...config, kind: 'sqlite', enabled: true }]
             });
@@ -162,20 +151,18 @@ export function Sources() {
     }
     return <section className="settings-sources space-y-5 text-sm">
         <h2 className="text-lg font-semibold">Sources</h2>
-        {error && <p role="alert" className="sticky top-0 bg-red-50 p-3 text-red-700 break-words">{error}</p>}
+        {error && <p role="alert" className="sticky top-0 bg-red-50 p-3 text-red-700 break-words">{error}<SupportCopyButton shown={error} className="block mt-2" /></p>}
         <div className="grid gap-3 sm:grid-cols-2">
             <button className={button} onClick={() => setActiveTab('files')}>Manage files and folders</button>
             <button className={button} onClick={() => setActiveTab('databases')}>Connect a database</button>
         </div>
-        <button className={button} disabled={busy} onClick={() => browseDatabase(!!install)}>
-            {install ? 'Install database component (' + install + ')' : 'Open SQLite file'}
-        </button>
+        <button className={button} disabled={busy} onClick={browseDatabase}>Open SQLite file</button>
         {sqlite && <div className="border p-3 space-y-2 rounded-lg">
             <label>Database name<input className={field} value={sqlite.name} onChange={e => setSqlite({...sqlite, name:e.target.value})} /></label>
             <p>Read-only · All {sqlite.tables.length} tables in this local file will be available to the model.</p>
             <p className="max-h-28 overflow-auto break-words">{sqlite.tables.join(', ')}</p>
-            {!database?.enabled && <p>Connecting enables Database Toolbox and any previously enabled sources.</p>}
-            <button className={button} disabled={busy || !sqlite.name.trim()} onClick={() => saveDatabase(sqlite)}>Test and connect database</button>
+            {!database?.enabled && <p>Connecting also turns databases on, with any source you enabled before.</p>}
+            <button className={button} disabled={busy || !sqlite.name.trim()} onClick={() => saveDatabase(sqlite)}>Connect database</button>
             <button className={button} disabled={busy} onClick={() => setSqlite(undefined)}>Cancel</button>
         </div>}
         <p>Use + in chat to attach files, folders, tables or tools. External services may receive data from your questions.</p>
@@ -263,6 +250,6 @@ export function Sources() {
             </button>
         </div>}
 
-        <button className={button} onClick={() => setActiveTab('databases')}>Try sample data · Chicago</button>
+        <button className={button} onClick={() => setActiveTab('databases')}>Try sample data</button>
     </section>;
 }

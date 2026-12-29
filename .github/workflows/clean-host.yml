@@ -54,7 +54,7 @@ jobs:
           # unicode-username, proxy-tls-intercept and no-vcredist always skip on a hosted runner
           # (no interactive second user, no mitmproxy, no redistributable pin), so they only run
           # when named explicitly or on the AWS box.
-          default='["baseline","sources-ui","readonly-nonadmin","offline-hosts-block","proxy-dead","driver-absent","kill-mid-download","low-disk","quarantined-dll","upgrade-over-old","nvidia-present-no-providers","egpu-thunderbolt-hint","egpu-late-arrival","engine-declined","embedding-first-run-contention","embedding-tls-reset-recovers","embedding-no-huggingface","version-visible","crash-capture","xet-hosts-blocked"]'
+          default='["baseline","sources-ui","readonly-nonadmin","offline-hosts-block","proxy-dead","driver-absent","kill-mid-download","low-disk","quarantined-dll","upgrade-over-old","sqlite-without-toolbox","nvidia-present-no-providers","egpu-thunderbolt-hint","egpu-late-arrival","engine-declined","embedding-first-run-contention","embedding-tls-reset-recovers","embedding-no-huggingface","version-visible","crash-capture","xet-hosts-blocked"]'
           if [ -z "$INPUT_SCENARIOS" ] || [ "$INPUT_SCENARIOS" = auto ]; then
             python3 scripts/ci/release_plan.py plan --json > plan.json
             echo "scenarios=$(jq -c .run.clean_host_cpu plan.json)" >> "$GITHUB_OUTPUT"
@@ -79,7 +79,7 @@ jobs:
       REPO: ${{ github.repository }}
       SCENARIOS: ${{ matrix.scenario }}
       INSTALLER_TAG: ${{ inputs.installer_release_tag }}
-      OLD_TAG: ${{ inputs.old_release_tag || 'v0.1.0-rc9' }}
+      OLD_TAG: ${{ inputs.old_release_tag || 'v1.0.0-rc3' }}
       EXPECT_FAIL: ${{ inputs.expect_fail }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -108,7 +108,7 @@ jobs:
           "INSTALLER=$($setup.FullName)" >> $env:GITHUB_ENV
 
       - name: Fetch the older release for the upgrade scenario
-        if: ${{ inputs.old_release_tag != '' || github.event_name == 'schedule' }}
+        if: ${{ contains(matrix.scenario, 'upgrade-over-old') }}
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path old | Out-Null

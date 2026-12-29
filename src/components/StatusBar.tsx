@@ -7,6 +7,7 @@ import { downloadToOperationEntry, listDownloads, type DownloadEntry } from '../
 import { isDownloadStalled, smallerModelButtonText, smallerModelOffer } from '../store/chat/download-recovery';
 import { fallbackQuestion, findCachedFallback } from '../store/chat/fallback';
 import { GpuAssessmentRow } from './GpuAssessmentRow';
+import { lastQuestionId } from '../store/chat/failed-turn';
 import { SupportCopyButton } from './SupportCopyButton';
 import { useChatStore, OperationStatus, ModelStateData, getModelStateMessage, isModelStateBlocking } from '../store/chat-store';
 
@@ -273,8 +274,6 @@ export function StatusBar() {
         dismissStatusBar, 
         heartbeatWarningStart, 
         heartbeatWarningMessage,
-        modelStuckWarning,
-        setModelStuck,
         modelIncompatibleNotice,
         setModelIncompatibleNotice,
         chatNotice,
@@ -291,6 +290,9 @@ export function StatusBar() {
         retryOperation,
         cachedModels,
     } = useChatStore();
+    // A notice about an earlier question must not retry, and so remove, the one on screen now.
+    const questionOnScreen = useChatStore((s) => lastQuestionId(s.chatMessages));
+    const noticeIsForAnotherQuestion = !!chatNotice?.questionId && chatNotice.questionId !== questionOnScreen;
     const [switchingToAlternative, setSwitchingToAlternative] = useState(false);
     const [elapsed, setElapsed] = useState(0);
     // Re-evaluated every few seconds so a download that stops moving is noticed without any event.
@@ -356,7 +358,6 @@ export function StatusBar() {
     }
 
     const heartbeatActive = !!heartbeatWarningStart;
-    const modelStuckActive = !!modelStuckWarning;
     // Model downloads get one row each; the derived `model-download` summary stays hidden here.
     const operationRows = listOperations(operations).filter((op) => op.key !== 'model-download');
     const downloadRows = listDownloads(downloads);
@@ -376,6 +377,7 @@ export function StatusBar() {
                             {formatElapsedTime(heartbeatElapsed)}
                         </div>
                     </div>
+                    <SupportCopyButton shown={heartbeatWarningMessage || 'Backend unresponsive'} className="ml-3" />
                     <button
                         onClick={dismissStatusBar}
                         className="flex-shrink-0 ml-3 p-1 rounded-full hover:bg-black/5 transition-colors text-red-600"
@@ -416,7 +418,7 @@ export function StatusBar() {
                 </div>
             )}
 
-            {chatNotice && (
+            {chatNotice && !noticeIsForAnotherQuestion && (
                 <div className="chat-notice-bar flex items-center justify-between px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-800">
                     <div className="flex items-center gap-3 flex-1 min-w-0">
                         <span className="text-lg">{chatNotice.level === 'error' ? '❌' : '⚠️'}</span>
@@ -436,11 +438,13 @@ export function StatusBar() {
                     {chatNotice.actions?.includes('repair') && (
                         <button
                             onClick={async () => {
+                                const retry = chatNotice.actions?.filter((action) => action === 'retry');
+                                setChatNotice({ level: 'warning', text: 'Repairing the engine. GPU components are downloading again, which can take several minutes.' });
                                 try {
-                                    await invoke('repair_engine');
-                                    setChatNotice({ level: 'warning', text: 'Engine repaired. GPU components are downloading again; press Retry on your question when it finishes.' });
+                                    const result = await invoke<string>('repair_engine');
+                                    setChatNotice({ level: 'warning', text: `Repair finished. ${result} Press Retry to send your question again.`, actions: retry, questionId: chatNotice.questionId });
                                 } catch (e) {
-                                    setChatNotice({ level: 'error', text: `Repair failed: ${e instanceof Error ? e.message : e}` });
+                                    setChatNotice({ level: 'error', text: `Repair failed: ${e instanceof Error ? e.message : e}`, actions: ['repair'], questionId: chatNotice.questionId });
                                 }
                             }}
                             className="chat-notice-repair flex-shrink-0 ml-2 px-3 py-1 rounded-md text-sm font-medium border border-amber-300 hover:bg-black/5 transition-colors"
@@ -448,6 +452,7 @@ export function StatusBar() {
                             Repair engine
                         </button>
                     )}
+                    <SupportCopyButton shown={chatNotice.text} className="ml-2" />
                     <button
                         onClick={() => setChatNotice(null)}
                         className="flex-shrink-0 ml-3 p-1 rounded-full hover:bg-black/5 transition-colors text-amber-600"
@@ -490,24 +495,6 @@ export function StatusBar() {
                         onClick={() => setModelIncompatibleNotice(null)}
                         className="flex-shrink-0 ml-3 p-1 rounded-full hover:bg-black/5 transition-colors text-amber-600"
                         aria-label="Dismiss incompatible model notice"
-                    >
-                        <X size={16} />
-                    </button>
-                </div>
-            )}
-
-            {modelStuckActive && (
-                <div className="model-stuck-bar flex items-center justify-between px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-800">
-                    <div className="flex items-center gap-3 flex-1 min-w-0">
-                        <span className="text-lg">🛑</span>
-                        <span className="text-sm font-medium">
-                            {modelStuckWarning}
-                        </span>
-                    </div>
-                    <button
-                        onClick={() => setModelStuck(null)}
-                        className="flex-shrink-0 ml-3 p-1 rounded-full hover:bg-black/5 transition-colors text-amber-600"
-                        aria-label="Dismiss stuck warning"
                     >
                         <X size={16} />
                     </button>

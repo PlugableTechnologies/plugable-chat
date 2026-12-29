@@ -22,7 +22,6 @@ pub mod chat_persistence;
 pub mod cli;
 pub mod crash_capture;
 pub mod crash_handler;
-pub mod demo_schema;
 pub mod direct_tool_turn;
 pub mod download_guard;
 pub mod ep_probe;
@@ -485,7 +484,7 @@ async fn chat(
     // Always-on configuration
     let always_on_builtin_tools = settings.always_on_builtin_tools.clone();
     let always_on_mcp_tools = settings.always_on_mcp_tools.clone();
-    let always_on_tables = settings.always_on_tables.clone();
+    let mut always_on_tables = settings.always_on_tables.clone();
     let always_on_rag_paths = settings.always_on_rag_paths.clone();
 
     // Log always-on configuration if any is set
@@ -713,21 +712,36 @@ async fn chat(
 
     // Ensure database toolbox actor is initialized if database tools are enabled
     let db_tools_available = turn_config.mode.has_sql();
+    let mut unreadable_database = None;
+    let mut unreadable_note = None;
     if db_tools_available {
-        if let Err(e) =
-            ensure_toolbox_running(&handles.database_toolbox_tx, &database_toolbox_config).await
-        {
-            println!(
-                "[Chat] Warning: Failed to ensure database toolbox is running: {}",
-                e
-            );
+        let source_errors = match ensure_toolbox_running(&handles.database_toolbox_tx, &database_toolbox_config).await {
+            Ok(source_errors) => source_errors,
+            Err(e) => {
+                println!("[Chat] Warning: Failed to ensure database toolbox is running: {}", e);
+                let (tx, rx) = oneshot::channel();
+                let _ = handles.database_toolbox_tx.send(actors::database_toolbox_actor::DatabaseToolboxMsg::GetStatus { reply_to: tx }).await;
+                rx.await.map(|status| status.source_errors).unwrap_or_default()
+            }
+        };
+        let only_tables = attached_files.is_empty() && attached_tabular_files.is_empty() && attached_tools.is_empty();
+        let asked: Vec<&str> =
+            turn_attached_tables.iter().filter(|_| only_tables).map(|t| t.source_id.as_str()).collect();
+        let report = commands::database::unreadable_sources(&database_toolbox_config, &source_errors, &asked);
+        unreadable_database = report.blocks_turn;
+        unreadable_note = report.for_model;
+        always_on_tables.retain(|t| !source_errors.contains_key(&t.source_id));
+        if let Some(text) = report.notice {
+            let _ = app_handle.emit("chat-notice", serde_json::json!({ "level": "warning", "text": text }));
         }
     }
 
     // Ensure all enabled MCP servers (regular + database) are connected before proceeding with discovery
     let (sync_tx, sync_rx) = oneshot::channel();
+    let mut configs_to_start = server_configs.clone();
+    database_toolbox_config.leave_out_native_sources(&mut configs_to_start);
     if let Err(e) = handles.mcp_host_tx.send(McpHostMsg::SyncEnabledServers {
-        configs: server_configs.clone(),
+        configs: configs_to_start,
         respond_to: sync_tx,
     }).await {
         println!("[Chat] Warning: Failed to send sync request to MCP Host: {}", e);
@@ -960,11 +974,6 @@ async fn chat(
     // Compute effective tables (explicit attachments + always-on tables)
     // Schema search only runs when we have effective tables to work with
     let has_effective_tables = !turn_attached_tables.is_empty() || !always_on_tables.is_empty();
-    let only_demo = has_effective_tables
-        && turn_attached_tables.iter().all(|t| local_answers::is_demo(&t.source_id,&t.table_fq_name))
-        && always_on_tables.iter().all(|t| local_answers::is_demo(&t.source_id,&t.table_fq_name))
-        && attached_files.is_empty() && attached_tabular_files.is_empty() && attached_tools.is_empty()
-        && always_on_mcp_tools.is_empty() && always_on_rag_paths.is_empty();
     let should_run_schema_search = has_effective_tables 
         && (schema_search_enabled || internal_schema_search || sql_select_enabled);
     
@@ -1322,7 +1331,7 @@ async fn chat(
     // Build system prompt from state machine (single source of truth)
     // Qwen receives native tool schemas through its template. Duplicating tool instructions
     // here makes small models invent parameter names and lose conversational context.
-    let system_prompt = if model == local_answers::MODEL && !has_attachments
+    let mut system_prompt = if model == local_answers::MODEL && !has_attachments
         && !has_effective_tables && always_on_rag_paths.is_empty()
         && attached_tabular_files.is_empty() && !python_tool_mode && format_config.native_enabled()
     {
@@ -1334,6 +1343,10 @@ async fn chat(
     } else {
         initial_state_machine.build_system_prompt()
     };
+    if let Some(note) = &unreadable_note {
+        system_prompt.push_str("\n\n");
+        system_prompt.push_str(note);
+    }
     
     // Log operational mode from Tier 1
     let operational_mode_name = {
@@ -1441,8 +1454,7 @@ async fn chat(
         generation_id,
         title: title.clone(),
         original_message: message.clone(),
-        demo_aggregate: only_demo
-            && tool_filter.builtin_allowed("sql_select") && local_answers::aggregate_request(&message),
+        unreadable_database,
         model_name,
         reasoning_effort,
         python_tool_mode,
@@ -2118,8 +2130,9 @@ pub fn run() {
             app.manage(settings_sm_state);
 
             // Launch config state (tool filters + overrides)
+            let launch_database = cli_args_for_setup.enable_demo_db == Some(true) || cli_args_for_setup.sqlite_file.is_some();
             let schema_index_pending = Arc::new(std::sync::atomic::AtomicBool::new(
-                cli_args_for_setup.enable_demo_db == Some(true),
+                launch_database,
             ));
             app.manage(LaunchConfigState {
                 tool_filter: launch_filter.clone(),
@@ -2127,13 +2140,14 @@ pub fn run() {
                 schema_index_pending: schema_index_pending.clone(),
                 launch_model_problem: Default::default(),
             });
-            // A launch that switches the demo database on has nobody to click "Refresh schemas",
+            // A launch that switches a database on has nobody to click "Refresh schemas",
             // so index it as soon as the embedding model is ready; otherwise the model is told
             // there are no tables and guesses at SQL.
-            if cli_args_for_setup.enable_demo_db == Some(true) {
+            if launch_database || settings::SAMPLE_REPLACED.load(std::sync::atomic::Ordering::SeqCst) {
                 let refresh_handle = app.handle().clone();
                 let refresh_model = cpu_embedding_model_arc.clone();
                 let pending_flag = schema_index_pending.clone();
+                test_state::record(test_state::Phase::Database, test_state::status::STARTED, "");
                 tauri::async_runtime::spawn(async move {
                     // The embedding model is created after GPU provider registration and the model
                     // pre-warm, which took 150+ s on a fresh Windows box; two minutes was not enough
@@ -2156,8 +2170,16 @@ pub fn run() {
                     )
                     .await
                     {
-                        Ok(_) => println!("[Launch] Demo database schema indexed"),
-                        Err(e) => println!("[Launch] Demo database schema indexing failed: {}", e),
+                        Ok(summary) => {
+                            let detail = summary.describe();
+                            println!("[Launch] Database schema indexed: {detail}");
+                            let status = if summary.sources.is_empty() { test_state::status::FAILED } else { test_state::status::OK };
+                            test_state::record(test_state::Phase::Database, status, &detail);
+                        }
+                        Err(e) => {
+                            println!("[Launch] Database schema indexing failed: {}", e);
+                            test_state::record(test_state::Phase::Database, test_state::status::FAILED, &e);
+                        }
                     }
                     pending_flag.store(false, std::sync::atomic::Ordering::SeqCst);
                 });
@@ -2353,7 +2375,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             choose_sqlite_source,
-            prepare_chicago_sample,
+            prepare_sample_store,
             get_toolbox_install_status,
             install_toolbox,
             search_history,

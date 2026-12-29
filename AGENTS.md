@@ -107,8 +107,8 @@ went wrong before, and the list of open items. Rules that matter when you run it
   is left). Never leave a box up while waiting for CI: launch it when the artifacts are nearly ready.
 - **What you can rely on.** CI builds the unsigned debug installer and the compiled GPU tests
   (`gpu-tests-<sha>` is ready ~8 minutes after a push, the installer ~15 to 20). The box installs them,
-  registers GPU providers itself, and can be asked the Chicago crimes questions with `ask.sh`; the
-  expected answers are in `infra/aws-gpu/chicago-questions.json`.
+  registers GPU providers itself, and can be asked the sample store questions with `ask.sh`; the
+  expected answers are in `infra/aws-gpu/store-questions.json`.
 - **Look at the screenshots.** The most important bugs so far (no GPU use, a broken `--initial-prompt`)
   were invisible to unit tests and found only by reading a screenshot of the installed app.
 - **Drive the app with environment variables** (`PLUGABLE_MODEL`, `PLUGABLE_INITIAL_PROMPT`,

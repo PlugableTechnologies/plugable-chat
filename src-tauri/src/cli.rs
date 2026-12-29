@@ -138,7 +138,7 @@ pub struct CliArgs {
     )]
     pub enable_mcp_test: Option<bool>,
     
-    /// Enable the built-in Chicago Crimes demo database (off by default)
+    /// Enable the built-in sample store database (off by default)
     #[arg(
         long,
         value_name = "BOOL",
@@ -146,6 +146,10 @@ pub struct CliArgs {
         value_parser = clap::builder::BoolishValueParser::new()
     )]
     pub enable_demo_db: Option<bool>,
+    /// Open this SQLite file as a database source for this launch (Settings > Sources > Open SQLite file).
+    /// Its source id is `sqlite-file`, for example --always-on-tables "sqlite-file::main.orders".
+    #[arg(long, value_name = "PATH", env = "PLUGABLE_SQLITE_FILE")]
+    pub sqlite_file: Option<String>,
     /// Clean-host smoke test: start normally, wait until the app is ready or has failed, write
     /// the outcome (see PLUGABLE_CHAT_TEST_STATE), and exit 0 on success or 1 on failure.
     /// Gives up after 20 minutes; override with PLUGABLE_CHAT_SMOKE_TIMEOUT_SECS.
@@ -383,6 +387,16 @@ fn resolve_mcp_manifest() -> Option<String> {
         }
     }
     None
+}
+
+/// Turn a database on for this launch, replacing an earlier copy of the same source.
+fn add_launch_database(settings: &mut AppSettings, source: crate::settings::DatabaseSourceConfig) {
+    settings.database_toolbox.enabled = true;
+    settings.database_toolbox.sources.retain(|s| s.id != source.id);
+    settings.database_toolbox.sources.push(source);
+    if !settings.always_on_builtin_tools.contains(&"sql_select".to_string()) {
+        settings.always_on_builtin_tools.push("sql_select".to_string());
+    }
 }
 
 /// Apply CLI overrides to settings without persisting them.
@@ -636,29 +650,15 @@ pub fn apply_cli_overrides(args: &CliArgs, settings: &mut AppSettings) -> Launch
     if args.enable_demo_db == Some(true) {
         ensure_default_servers(settings);
         
-        // Enable the database toolbox
-        settings.database_toolbox.enabled = true;
-        
-        // Enable the embedded-demo source
-        if let Some(demo_source) = settings
-            .database_toolbox
-            .sources
-            .iter_mut()
-            .find(|s| s.id == "embedded-demo")
-        {
-            demo_source.enabled = true;
-        } else {
-            let mut source = crate::settings::default_demo_database_source();
-            source.enabled = true;
-            settings.database_toolbox.sources.push(source);
-        }
-        
-        // Ensure sql_select is in always-on builtins for querying
-        if !settings.always_on_builtin_tools.contains(&"sql_select".to_string()) {
-            settings.always_on_builtin_tools.push("sql_select".to_string());
-        }
-        
+        let mut source = crate::settings::default_demo_database_source();
+        source.enabled = true;
+        add_launch_database(settings, source);
         println!("[Launch] Demo database enabled (--enable-demo-db)");
+    }
+
+    if let Some(path) = &args.sqlite_file {
+        add_launch_database(settings, crate::settings::sqlite_file_source("sqlite-file", path));
+        println!("[Launch] SQLite file opened (--sqlite-file)");
     }
 
     // Collect table files from CLI
@@ -744,6 +744,23 @@ mod tests {
         }
         assert!(settings.database_toolbox.enabled);
         assert_eq!(settings.database_toolbox.sources.iter().filter(|s| s.id == "embedded-demo" && s.enabled).count(), 1);
+    }
+
+    #[test]
+    fn a_sqlite_file_can_be_opened_at_launch_and_is_read_by_the_app_itself() {
+        let mut settings = AppSettings::default();
+        let args = parse(&["--sqlite-file", "/data/Books.db"]);
+        for _ in 0..2 {
+            apply_cli_overrides(&args, &mut settings);
+        }
+        let opened: Vec<_> = settings.database_toolbox.sources.iter().filter(|s| s.id == "sqlite-file").collect();
+        assert!(settings.database_toolbox.enabled && opened.len() == 1 && opened[0].enabled);
+        assert_eq!(opened[0].name, "Books");
+        assert!(matches!(
+            crate::actors::native_sqlite::route(opened[0]),
+            crate::actors::native_sqlite::SqliteRoute::File(p) if p == std::path::Path::new("/data/Books.db")
+        ));
+        assert!(settings.always_on_builtin_tools.contains(&"sql_select".to_string()));
     }
 
     #[test]

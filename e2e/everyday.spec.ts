@@ -122,17 +122,19 @@ test('CHAT-02 regenerate forks the transcript without the old reply or hidden re
     expect(await callsTo(page,'get_system_prompt_preview')).toHaveLength(0);
 });
 
-test('DB-01 inspect SQLite tables before testing and enabling a connection', async ({page}) => {
+test('DB-01 inspect SQLite tables before connecting, with no component to install', async ({page}) => {
     await openApp(page, {responses:{
-        choose_sqlite_source:{name:'Books',tables:['fiction','authors'],args:['--tools-file','fixture.yaml','--stdio']},
-        test_mcp_server_config:[{name:'sqlite-sql'}]
+        choose_sqlite_source:{name:'Books',tables:['fiction','authors'],args:['--tools-file','fixture.yaml','--stdio']}
     }});
     await button(page, 'Connect data').click();
     await button(page, 'Open SQLite file').click();
     await expect(page.getByText('fiction, authors')).toBeVisible();
     expect(await callsTo(page, 'update_database_toolbox_config')).toHaveLength(0);
-    await button(page, 'Test and connect database').click();
+    await button(page, 'Connect database').click();
     await expect.poll(async () => (await callsTo(page,'update_database_toolbox_config')).length).toBe(1);
+    // A PC that blocks unknown programs must never be asked to fetch or start one for a SQLite file.
+    for (const outside of ['install_toolbox','test_mcp_server_config'])
+        expect(await callsTo(page, outside)).toHaveLength(0);
     expect((await callsTo(page,'update_database_toolbox_config'))[0].args).toMatchObject({
         config: { enabled:true, sources:[{kind:'sqlite',name:'Books',enabled:true,auto_approve_tools:false}] }
     });
@@ -155,18 +157,18 @@ test('MCP-03 online recovery refreshes a remote connection without repeating a t
     expect(await callsTo(page,'execute_mcp_tool')).toHaveLength(0);
 });
 
-test('SETUP-05 Chicago sample configuration is prepared only on request', async ({page}) => {
-    await openApp(page, { responses: { prepare_chicago_sample: {
-        id:'embedded-demo', name:'Chicago Crimes Demo', kind:'sqlite', transport:{type:'stdio'},
+test('SETUP-05 The sample store is added only on request', async ({page}) => {
+    await openApp(page, { responses: { prepare_sample_store: {
+        id:'embedded-demo', name:'Sample store', kind:'sqlite', transport:{type:'stdio'},
         args:[], env:{}, enabled:false
     } } });
     await button(page, 'Try sample data').click();
-    await expect(button(page, 'Add Chicago sample')).toBeVisible();
-    expect(await callsTo(page,'prepare_chicago_sample')).toHaveLength(0);
-    await button(page, 'Add Chicago sample').click();
-    await expect(page.getByText('Chicago Crimes Demo', {exact:true})).toBeVisible();
-    await expect(button(page, 'Add Chicago sample')).toHaveCount(0);
-    expect(await callsTo(page,'prepare_chicago_sample')).toHaveLength(1);
+    await expect(button(page, 'Add sample store')).toBeVisible();
+    expect(await callsTo(page,'prepare_sample_store')).toHaveLength(0);
+    await button(page, 'Add sample store').click();
+    await expect(page.getByText('Sample store', {exact:true})).toBeVisible();
+    await expect(button(page, 'Add sample store')).toHaveCount(0);
+    expect(await callsTo(page,'prepare_sample_store')).toHaveLength(1);
     expect(await callsTo(page,'update_database_toolbox_config')).toHaveLength(0);
 });
 

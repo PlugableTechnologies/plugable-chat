@@ -1,7 +1,7 @@
 //! On-demand install of the MCP Database Toolbox (`toolbox` / `toolbox.exe`).
 //!
-//! The built-in Chicago crimes demo database (source id `embedded-demo`) is served by Google's
-//! MCP Database Toolbox (https://github.com/googleapis/genai-toolbox, Apache-2.0). The binary is
+//! BigQuery, PostgreSQL, MySQL and Spanner sources are served by Google's MCP Database Toolbox
+//! (https://github.com/googleapis/genai-toolbox, Apache-2.0). The binary is
 //! 119-232 MB depending on platform, so the installer does not bundle it. Instead the app
 //! downloads one pinned release into the per-user data directory and verifies its SHA-256 before
 //! making it executable. `find_toolbox_binary()` in `settings.rs` looks at `installed_toolbox_path()`
@@ -17,8 +17,8 @@ use tokio::io::AsyncWriteExt;
 /// `scripts/windows-requirements.ps1`.
 pub const TOOLBOX_VERSION: &str = "0.24.0";
 
-/// Shown when the demo source is enabled but no toolbox binary can be found.
-pub const TOOLBOX_MISSING_MESSAGE: &str = "The Chicago Crimes demo database needs the MCP Database Toolbox, which is not installed. \
+/// Shown when a source that needs it is enabled but no toolbox binary can be found.
+pub const TOOLBOX_MISSING_MESSAGE: &str = "This database needs the MCP Database Toolbox, which is not installed. \
 Open Settings > Databases and choose \"Download toolbox\" (a one-time, checksum-verified download), \
 or install it from https://github.com/googleapis/genai-toolbox and set its path.";
 
@@ -367,13 +367,14 @@ async fn install_verified_file(partial_path: &Path, destination: &Path, executab
 // Automatic install
 // ---------------------------------------------------------------------------
 
-/// True when an enabled source is served by the toolbox binary the app manages (the embedded
-/// demo database). Other sources bring their own command.
-pub fn needs_app_managed_toolbox(config: &crate::settings::DatabaseToolboxConfig) -> bool {
-    config
-        .sources
-        .iter()
-        .any(|s| s.enabled && crate::settings::is_embedded_demo_source(&s.id))
+/// True when `source` is on and only the toolbox can serve it. SQLite files are read by the app, and
+/// a source with its own command or an HTTP address does not use the app's copy.
+pub fn needs_app_managed_toolbox(source: &crate::settings::DatabaseSourceConfig) -> bool {
+    let own_copy = installed_toolbox_path();
+    source.enabled
+        && source.transport == crate::settings::Transport::Stdio
+        && !crate::actors::native_sqlite::is_native(source)
+        && crate::settings::resolve_toolbox_command(source).is_none_or(|c| Path::new(&c) == own_copy)
 }
 
 /// Download progress as the `toolbox-download-progress` event payload.
@@ -501,7 +502,7 @@ pub async fn ensure_toolbox_installed(app: &tauri::AppHandle) -> Result<PathBuf,
 /// Start the download in the background when enabled sources need the toolbox and none exists.
 /// Returns whether a download was started.
 pub fn spawn_download_if_needed(app: &tauri::AppHandle, config: &crate::settings::DatabaseToolboxConfig) -> bool {
-    if !needs_app_managed_toolbox(config)
+    if !config.sources.iter().any(needs_app_managed_toolbox)
         || toolbox_download_spec().is_none()
         || download_in_progress()
         || crate::settings::find_toolbox_binary().is_some()
@@ -737,14 +738,22 @@ mod tests {
     }
 
     #[test]
-    fn only_an_enabled_demo_source_needs_the_app_toolbox() {
-        use crate::settings::{default_demo_database_source, DatabaseToolboxConfig};
-        let mut demo = default_demo_database_source();
-        let off = DatabaseToolboxConfig { enabled: true, sources: vec![demo.clone()] };
-        assert!(!needs_app_managed_toolbox(&off));
-        demo.enabled = true;
-        let on = DatabaseToolboxConfig { enabled: true, sources: vec![demo] };
-        assert!(needs_app_managed_toolbox(&on));
+    fn only_a_database_the_app_cannot_read_itself_needs_the_toolbox() {
+        use crate::settings::{default_demo_database_source, DatabaseSourceConfig, SupportedDatabaseKind};
+        let mut sample = default_demo_database_source();
+        sample.enabled = true;
+        assert!(!needs_app_managed_toolbox(&sample));
+        let mut warehouse = DatabaseSourceConfig::new("w".into(), "Warehouse".into(), SupportedDatabaseKind::Bigquery);
+        warehouse.enabled = true;
+        warehouse.command = Some("my-own-server".into());
+        assert!(!needs_app_managed_toolbox(&warehouse));
+        warehouse.command = Some(installed_toolbox_path().to_string_lossy().into_owned());
+        // Not installed yet, or installed: either way it is the app's copy.
+        if crate::settings::find_toolbox_binary().is_none_or(|p| Path::new(&p) == installed_toolbox_path()) {
+            assert!(needs_app_managed_toolbox(&warehouse));
+        }
+        warehouse.enabled = false;
+        assert!(!needs_app_managed_toolbox(&warehouse));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { failedTurnNotice, lastUserQuestion } from './failed-turn.ts';
+import { failedTurnNotice, lastUserQuestion, messagesBeforeRetry } from './failed-turn.ts';
 import { parseSavedMessages } from './loaded-messages.ts';
 import { isToolResultMessage, toolResultView } from '../../components/chat/utils/tool-result-message.ts';
 
@@ -33,6 +33,17 @@ test('Retry asks the last real question, not a tool result', () => {
     const asView = messages.map((m) => ({ role: String(m.role), content: String(m.content) }));
     assert.equal(lastUserQuestion(asView), 'how many rows, and what about the lookup?');
     assert.equal(lastUserQuestion([]), null);
+});
+
+test('a retry replaces the stopped question, and keeps a turn whose tool already ran', () => {
+    const earlier = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }];
+    const stopped = [...earlier, { role: 'user', content: 'how many?' }, { role: 'assistant', content: 'There are' }];
+    assert.deepEqual(messagesBeforeRetry(stopped), earlier);
+    assert.deepEqual(messagesBeforeRetry([]), []);
+    const withTool = [...stopped.slice(0, 3), { role: 'assistant', content: '', toolCalls: [{}] }];
+    assert.deepEqual(messagesBeforeRetry(withTool), withTool);
+    const saved = parseSavedMessages(SAVED_AFTER_DROP).messages.map((m) => ({ role: String(m.role), content: String(m.content) }));
+    assert.equal(messagesBeforeRetry(saved).length, saved.length);
 });
 
 test('a network drop offers Retry only; an engine error offers Retry and Repair; a plain error stays a status line', () => {

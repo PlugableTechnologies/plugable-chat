@@ -69,7 +69,9 @@ pub enum AgenticLoopAction {
 #[derive(Clone)]
 pub struct AgenticLoopConfig {
     pub has_attachments: bool,
-    pub demo_aggregate: bool,
+    /// The question is about attached tables whose database cannot be read: say why and do not ask the
+    /// model, which would answer from nothing (rc3, Bob).
+    pub unreadable_database: Option<String>,
     /// Unique identifier for this chat session
     pub chat_id: String,
     /// Generation ID for cancellation tracking
@@ -307,13 +309,7 @@ pub async fn execute_builtin_tool_call(
             let _ = std::io::stdout().flush();
             let exec_start = std::time::Instant::now();
 
-            // Parse tool_search input
-            let input: ToolSearchInput = serde_json::from_value(arguments.clone())
-                .map_err(|e| format!("Invalid tool_search arguments: {}", e))
-                .unwrap_or(ToolSearchInput {
-                    queries: vec![],
-                    top_k: config.tool_search_max_results,
-                });
+            let input = ToolSearchInput::from_model(arguments, &config.original_message, config.tool_search_max_results);
 
             match execute_tool_search(
                 input,
@@ -529,9 +525,6 @@ pub async fn execute_builtin_tool_call(
                 }
             };
 
-            if config.demo_aggregate && source_id != crate::demo_schema::EMBEDDED_DEMO_SOURCE_ID {
-                return ("This query requires the selected sample database.".into(), true);
-            }
             // Execute via database toolbox
             let (respond_tx, respond_rx) = tokio::sync::oneshot::channel();
             if handles
@@ -717,6 +710,7 @@ pub async fn run_agentic_loop(
 
     let mut turn_failure: Option<(crate::turn_failure::TurnFailureKind, String)> = None;
     let mut failed_partial_reply = String::new();
+    let mut repeated_pattern = String::new();
 
     let verbose_logging = crate::is_verbose_logging_enabled();
     
@@ -737,7 +731,11 @@ pub async fn run_agentic_loop(
     );
     let _ = std::io::stdout().flush();
 
-    loop {
+    if let Some(problem) = &config.unreadable_database {
+        turn_failure = Some((crate::turn_failure::TurnFailureKind::AnswerStopped { used_tools: false }, problem.clone()));
+    }
+
+    while turn_failure.is_none() {
         println!(
             "\n[AgenticLoop] Iteration {} starting...",
             loop_iteration_index
@@ -766,7 +764,6 @@ pub async fn run_agentic_loop(
             }
         }
 
-        let mlx_sql = mlx && config.demo_aggregate && loop_iteration_index == 0;
         if mlx && loop_iteration_index == 0 {
             if let Some(answer) = crate::local_answers::arithmetic(&config.original_message) {
                 let _ = app_handle.emit("chat-token", &answer);
@@ -790,13 +787,8 @@ pub async fn run_agentic_loop(
         
         let chat_request = FoundryMsg::Chat {
             model: config.model_name.clone(),
-            mlx_sql,
             writing_section: writing,
-            chat_history_messages: if mlx_sql {
-                crate::local_answers::query_messages(&config.original_message)
-            } else {
-                answer_context.clone().unwrap_or_else(|| model_history(&full_history))
-            },
+            chat_history_messages: answer_context.clone().unwrap_or_else(|| model_history(&full_history)),
             reasoning_effort: config.reasoning_effort.clone(),
             native_tool_specs: if writing { None } else { openai_tools.clone() },
             native_tool_calling_enabled: !writing && native_tool_calling_enabled,
@@ -835,6 +827,8 @@ pub async fn run_agentic_loop(
         #[allow(unused_assignments)]
         let mut early_stopped_for_tool = false;
         let mut iter_cancel_check = iter_cancel_rx.clone();
+        let mut wait_check = tokio::time::interval(std::time::Duration::from_secs(1));
+        let mut said_waiting = false;
         let stopped = crate::turn_failure::wait_until_true(cancel_rx.clone());
         tokio::pin!(stopped);
 
@@ -846,6 +840,14 @@ pub async fn run_agentic_loop(
                     turn_outcome = crate::turn_record::TurnOutcome::Cancelled;
                     turn_detail = "cancelled by the user".to_string();
                     break;
+                }
+                _ = wait_check.tick(), if !first_token_received => {
+                    let waiting = crate::turn_failure::WAITING_FOR_PREVIOUS_ANSWER.load(std::sync::atomic::Ordering::SeqCst);
+                    if waiting != said_waiting {
+                        said_waiting = waiting;
+                        let message = if waiting { "Finishing the previous answer first..." } else { "Generating response..." };
+                        let _ = app_handle.emit("chat-progress", json!({ "message": message }));
+                    }
                 }
                 _ = iter_cancel_check.changed() => {
                     if *iter_cancel_check.borrow() {
@@ -865,7 +867,7 @@ pub async fn run_agentic_loop(
                             token_count += 1;
 
                             // Update TurnProgress for reconciliation
-                            let visible = !mlx_sql && !(mlx && token.starts_with("<tool_call>"));
+                            let visible = !(mlx && token.starts_with("<tool_call>"));
                             if let Some(mut progress) = visible.then(|| turn_progress.try_write().ok()).flatten() {
                                 progress.assistant_response.push_str(&token);
                                 progress.last_token_index = token_count;
@@ -880,19 +882,18 @@ pub async fn run_agentic_loop(
                             if let Some((pattern, repetitions)) = repetition_detector.detect_loop() {
                                 let score = pattern.len() * repetitions;
                                 println!("[AgenticLoop] LOOP DETECTED: {} repetitions (score={})", repetitions, score);
-                                // Emit model-stuck event for frontend
-                                let _ = app_handle.emit(
-                                    "model-stuck",
-                                    serde_json::json!({
-                                        "pattern": pattern,
-                                        "repetitions": repetitions,
-                                        "score": score
-                                    }),
-                                );
-                                if writing {
-                                    turn_failure = Some((crate::turn_failure::TurnFailureKind::EngineError,
-                                        "Writing stopped because the model repeated itself. Try asking for the next section.".into()));
-                                }
+                                turn_failure = Some((
+                                    crate::turn_failure::TurnFailureKind::AnswerStopped { used_tools: had_tool_calls },
+                                    if writing {
+                                        "Writing stopped because the model repeated itself. Try asking for the next section."
+                                    } else if had_tool_calls {
+                                        "The model started repeating itself, so this answer was stopped. Check the tool results before repeating any actions."
+                                    } else {
+                                        "The model started repeating itself, so this answer was stopped. Retry your question or select another model."
+                                    }
+                                    .to_string(),
+                                ));
+                                repeated_pattern = pattern;
                                 // Cancel generation to prevent infinite loop
                                 let _ = iter_cancel_tx.send(true);
                             }
@@ -950,13 +951,16 @@ pub async fn run_agentic_loop(
             final_response = crate::turn_failure::salvage_partial_reply(answer_after_reasoning(&model_response_text));
             break;
         }
-        if writing && turn_failure.is_some() {
-            failed_partial_reply = answer_after_reasoning(&model_response_text).to_owned();
+        if turn_failure.is_some() {
+            failed_partial_reply = crate::turn_failure::before_repetition(
+                answer_after_reasoning(&model_response_text), &repeated_pattern);
+            // The cancelled stream may report its own end as an error; this turn already has its reason.
+            crate::turn_failure::clear_engine_error();
             break;
         }
         // An offline local model can still answer. Only a real engine error fails this stream.
         if let Some(engine_error) = crate::turn_failure::take_engine_error() {
-            turn_failure = Some((crate::turn_failure::TurnFailureKind::EngineError, engine_error));
+            turn_failure = Some((crate::turn_failure::engine_failure_kind(&engine_error, had_tool_calls), engine_error));
             failed_partial_reply = answer_after_reasoning(&model_response_text).to_owned();
             break;
         }
@@ -970,17 +974,7 @@ pub async fn run_agentic_loop(
         let model_response_text = answer_after_reasoning(&model_response_text).to_owned();
 
         // Detect action (tool calls vs final response)
-        let action = if mlx_sql {
-            let sql = crate::local_answers::clean_query(&model_response_text);
-            if sql.is_empty() {
-                turn_failure=Some((crate::turn_failure::TurnFailureKind::EngineError,"No database query was produced.".into()));
-                break;
-            }
-            AgenticLoopAction::ToolCalls { calls: vec![ParsedToolCall {
-                server:"builtin".into(),tool:"sql_select".into(),arguments:json!({"sql":sql}),
-                raw:model_response_text.clone(),id:None
-            }]}
-        } else if writing || tools_disabled_due_to_repeated_error {
+        let action = if writing || tools_disabled_due_to_repeated_error {
             AgenticLoopAction::Final {
                 response: model_response_text.clone(),
             }
@@ -997,7 +991,7 @@ pub async fn run_agentic_loop(
         };
 
         if answer_context.is_some() && matches!(action, AgenticLoopAction::ToolCalls { .. }) {
-            turn_failure = Some((crate::turn_failure::TurnFailureKind::EngineError,
+            turn_failure = Some((crate::turn_failure::TurnFailureKind::AnswerStopped { used_tools: true },
                 "The tool ran but the model could not summarize the result. Check Details.".into()));
             break;
         }
@@ -1504,19 +1498,10 @@ pub async fn run_agentic_loop(
             break;
         }
 
-        // Foundry can narrate its internal planning when asked to repeat a query
-        // result. A single verified sample aggregate already supplies the answer.
-        if config.demo_aggregate && loop_iteration_index == 0 {
-            if let Some(answer) = sample_answer(&tool_results) {
-                let _ = app_handle.emit("chat-token", &answer);
-                final_response = answer;
-                break;
-            }
-        }
         if mlx && tool_results.iter().any(|(call, _, _)| call.server != "builtin") {
             // A second request can summarize the result but must never repeat an external action.
             if tool_results.iter().any(|(_, _, failed)| *failed) {
-                turn_failure = Some((crate::turn_failure::TurnFailureKind::EngineError,
+                turn_failure = Some((crate::turn_failure::TurnFailureKind::AnswerStopped { used_tools: true },
                     "Tool failed. Check its result before trying again.".into()));
                 break;
             }
@@ -1724,15 +1709,6 @@ async fn save_finished_chat(
     crate::chat_persistence::untrack_inflight(&config.chat_id);
 }
 
-fn sample_answer(results: &[(ParsedToolCall, String, bool)]) -> Option<String> {
-    match results {
-        [(call, output, false)] if call.server == "builtin" && call.tool == "sql_select" => {
-            crate::local_answers::render_rows(output)
-        }
-        _ => None,
-    }
-}
-
 // Foundry Qwen can spend its entire generation window reasoning about a word
 // budget, even on a short explanation. Use its non-thinking prose path only
 // for explicit composition requests. Counts in data and tool queries are inputs.
@@ -1793,22 +1769,6 @@ pub(crate) fn answer_after_reasoning(text: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_a_single_successful_builtin_query_can_supply_the_sample_answer() {
-        let call = ParsedToolCall {
-            server: "builtin".into(), tool: "sql_select".into(),
-            arguments: json!({}), raw: String::new(), id: None,
-        };
-        let mut result = (call, r#"{"success":true,"row_count":1,"columns":["total"],"rows":[[17]]}"#.to_string(), false);
-        assert_eq!(sample_answer(&[result.clone()]).as_deref(), Some("total: 17"));
-        assert!(sample_answer(&[result.clone(), result.clone()]).is_none());
-        result.2 = true;
-        assert!(sample_answer(&[result.clone()]).is_none());
-        result.2 = false;
-        result.0.server = "external".into();
-        assert!(sample_answer(&[result]).is_none());
-    }
 
     #[test]
     fn explicit_prose_budgets_use_direct_generation() {

@@ -2,7 +2,7 @@
   "clean_host_cpu": {
     "installer": "CI debug",
     "os": "windows-latest",
-    "upgrade": "v0.1.0-rc9"
+    "upgrade": "v1.0.0-rc3"
   },
   "gpu_matrix": {
     "driver": "596.86",
@@ -15,6 +15,11 @@
     "model": "mlx-qwen3.5-4b",
     "os": "Darwin 27.4.0 arm64",
     "runtime": "Swift MLX pinned Package.resolved"
+  },
+  "smart_app_control": {
+    "app_control": "Smart App Control On, enforced",
+    "method": "screen only, no command line",
+    "os": "Windows 11 clean install"
   },
   "windows": {
     "driver": "596.86",

@@ -1,6 +1,6 @@
 mod read_query;
 pub mod database_toolbox_actor;
-pub mod embedded_sqlite_actor;
+pub mod native_sqlite;
 pub mod foundry;
 pub mod mcp_host_actor;
 pub mod python_actor;

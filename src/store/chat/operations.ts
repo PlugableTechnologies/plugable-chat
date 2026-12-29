@@ -143,13 +143,13 @@ export function epEventToAction(e: { phase: string; ep?: string; percent?: numbe
 }
 
 /** Strings the backend prefixes onto database errors; each maps to a distinct user-facing cause. */
-export type DatabaseErrorKind = 'embedding-not-ready' | 'toolbox-missing' | 'toolbox-failed' | 'other';
+export type DatabaseErrorKind = 'embedding-not-ready' | 'toolbox-missing' | 'connect-failed' | 'other';
 
 export function classifyDatabaseError(message: string): DatabaseErrorKind {
     const m = message.toLowerCase();
     if (m.includes('embedding model not ready')) return 'embedding-not-ready';
     if (m.includes('toolbox not downloaded')) return 'toolbox-missing';
-    if (m.includes('toolbox failed to start')) return 'toolbox-failed';
+    if (m.includes('could not connect')) return 'connect-failed';
     return 'other';
 }
 
@@ -159,8 +159,8 @@ export function describeDatabaseError(message: string): string {
             return 'The embedding model is not ready yet. It downloads on first run; schema refresh will work once it finishes.';
         case 'toolbox-missing':
             return 'The database toolbox is not downloaded yet. It downloads automatically; you can also start it manually below.';
-        case 'toolbox-failed':
-            return 'The database toolbox could not start. Details: ' + message.replace(/^.*toolbox failed to start:?\s*/i, '');
+        case 'connect-failed':
+            return 'Plugable Chat could not connect. ' + message.replace(/^.*?could not connect:?\s*/i, '');
         default:
             return message;
     }
