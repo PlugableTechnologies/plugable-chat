@@ -115,7 +115,7 @@ Expected: one row for each address, each saying what it is for. On a normal home
 Expected: you can still reach every tab and button.
 [ ] Pass  [ ] Fail
 
-**B9. Chats.** Rename a chat, delete it, then click **Undo**. Search for a word from it.
+**B9. Chats.** Rename a chat, delete it, then click **Undo**. Search for a word from its new name.
 Expected: the chat comes back and the search finds it.
 [ ] Pass  [ ] Fail
 

@@ -350,7 +350,7 @@ export function Sidebar({ className = "" }: SidebarProps) {
                     <div className="space-y-0.5">
                         {recentChats.length === 0 ? (
                             <div className="px-3 text-sm text-gray-400 italic py-2">
-                                {isShowingRelevance ? "No matching chats" : "No history yet"}
+                                {isShowingRelevance || search.trim() ? "No matching chats" : "No history yet"}
                             </div>
                         ) : (
                             recentChats.map((chat) => (

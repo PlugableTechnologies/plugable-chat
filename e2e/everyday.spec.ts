@@ -184,6 +184,8 @@ test('HISTORY-01 restore from Trash and undo without deleting the original', asy
     await button(page,'Trash (1)').click();
     await button(page,'Restore').click();
     await expect(button(page,'Juniper')).toBeVisible();
+    await page.getByPlaceholder('Search chats').fill('zebra');
+    await expect(page.getByText('No matching chats')).toBeVisible();
     expect(await callsTo(page,'delete_chat')).toHaveLength(0);
 });
 
@@ -228,6 +230,7 @@ test('FILE-01 a file chosen in Settings is read in every chat, and not after it 
         search_rag_context:[{source_file:'/fixtures/a/handbook.docx',id:'p',chunk_index:0,content:'Meet at the blue shed.',score:0.9}],
         remove_rag_file:{chunks_removed:1,remaining_chunks:0}
     }});
+    await emit(page, 'model-state-changed', { state: 'ready', model_id: 'qwen3.5-4b' });
     await page.locator('.sidebar-settings-button').click();
     await button(page,'Files').click();
     await button(page,'Add Files').click();
