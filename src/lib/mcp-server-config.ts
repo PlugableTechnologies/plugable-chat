@@ -36,6 +36,13 @@ export function urlProblem(url: string): string | null {
     return null;
 }
 
+/** There is something to try: a program to start, or a usable address. */
+export function canTestServer(config: { transport?: SavedTransport | null; command?: string | null }): boolean {
+    const transport = normalizeTransport(config.transport);
+    if (transport.type === 'http') return !!transport.url.trim() && !urlProblem(transport.url);
+    return !!config.command?.trim();
+}
+
 /** Text typed in the timeout box to the stored value: whole seconds from 1 up, empty or 0 meaning "use the default" (undefined). */
 export function parseTimeoutInput(text: string): number | undefined {
     const trimmed = text.trim();

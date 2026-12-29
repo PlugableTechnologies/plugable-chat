@@ -21,12 +21,14 @@ const hostRows = [
 
 test.describe('Settings > Network', () => {
     test('a 404 on the home page is reported as the expected answer, and each host says what it is for', async ({ page }) => {
+        await page.setViewportSize({ width: 1180, height: 700 });
         await openApp(page, { responses: { test_network_connection: hostRows } });
         await openSettingsTab(page, 'Network');
         await page.getByRole('button', { name: 'Test connection' }).click();
 
         const results = page.locator('#network-test-results');
         await expect(results).toContainText('Search model: large files (Xet storage)');
+        await expect(results.locator('li').first()).toBeInViewport();
         await expect(results.locator('li', { hasText: 'huggingface.co' })).toContainText(/404.*expected/);
         // A 404 proves the name resolved and TLS worked, nothing more; the screen must not imply a download would succeed.
         await expect(results).toContainText(/name resolved and a secure connection/);

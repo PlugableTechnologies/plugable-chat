@@ -8,6 +8,7 @@ import {
     parseTimeoutInput,
     timeoutInputValue,
     urlProblem,
+    canTestServer,
 } from './mcp-server-config.ts';
 
 const pythonName = (name: string) => name.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
@@ -72,4 +73,12 @@ test('normalising reads an old sse server as http, keeps an explicit defer_tools
     const builtIn = normalizeMcpServer({ id: 'mcp-test-server', name: 'whatever', defer_tools: true }, pythonName);
     assert.equal(builtIn.name, 'mcp_test_server');
     assert.equal(builtIn.defer_tools, false);
+});
+
+test('a server can be tested once it has a program to start or a usable address', () => {
+    assert.equal(canTestServer({ transport: { type: 'http', url: 'https://example.org/mcp' }, command: null }), true);
+    assert.equal(canTestServer({ transport: { type: 'http', url: '' }, command: null }), false);
+    assert.equal(canTestServer({ transport: { type: 'http', url: 'example.org' }, command: 'left over' }), false);
+    assert.equal(canTestServer({ transport: { type: 'stdio' }, command: 'python' }), true);
+    assert.equal(canTestServer({ command: ' ' }), false);
 });

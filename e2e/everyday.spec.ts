@@ -355,3 +355,16 @@ test('MCP-04 browser sign-in requires review of the provider and the discovered 
     expect(await callsTo(page, 'call_mcp_tool_directly')).toHaveLength(1);
     expect(await callsTo(page, 'chat')).toHaveLength(0);
 });
+
+test('MCP-04 a server with a web address can be tested from its card', async ({page}) => {
+    await openApp(page, {responses:{
+        get_settings: {mcp_servers:[{id:'remote',name:'Books',enabled:false,transport:{type:'http',url:'https://example.org/mcp'},args:[],env:{}}],
+            database_toolbox:{enabled:false,sources:[]}, always_on_rag_paths:[], always_on_builtin_tools:[],always_on_mcp_tools:[],always_on_tables:[]},
+        test_mcp_server_config: [{name:'lookup',description:'Look up a book'}]
+    }});
+    await page.locator('.sidebar-settings-button').click();
+    await button(page,'Tools').click();
+    await button(page,'Details for Books').click();
+    await page.getByRole('button',{name:'Test',exact:true}).click();
+    await expect.poll(async () => (await callsTo(page,'test_mcp_server_config')).length).toBe(1);
+});

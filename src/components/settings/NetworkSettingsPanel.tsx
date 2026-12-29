@@ -29,6 +29,8 @@ export function NetworkSettingsPanel() {
     const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
     const [testing, setTesting] = useState(false);
     const [rows, setRows] = useState<HostCheckRow[] | null>(null);
+    // The results are below the button, out of sight in a small window: without this, pressing it seems to do nothing.
+    useEffect(() => { if (rows) document.getElementById('network-test-results')?.scrollIntoView({ block: 'nearest' }); }, [rows]);
     const [retrying, setRetrying] = useState(false);
     const searchModelLoaded = useChatStore((st) => st.isEmbeddingReady);
 

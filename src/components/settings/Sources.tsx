@@ -215,7 +215,7 @@ export function Sources() {
             {mode === 'Local program' && <label className="block">Arguments (JSON array)<input className={field} value={args} onChange={e => changeArgs(e.target.value)} /></label>}
             {!review && <button className={button} onClick={validate}>Review connection</button>}
         </fieldset>
-        {review && <div className="space-y-3 break-all">
+        {review && <div className="space-y-3 break-words">
             <strong>{review.name}</strong>
             <p>{review.transport.type === 'http' ? 'Testing contacts ' + review.transport.url :
                 'Testing runs this program on your computer. Continue only if you trust it. ' + JSON.stringify([review.command, ...review.args])}</p>

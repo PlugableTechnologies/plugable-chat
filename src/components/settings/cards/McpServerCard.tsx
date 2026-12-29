@@ -13,6 +13,7 @@ import {
     parseTimeoutInput,
     timeoutInputValue,
     urlProblem,
+    canTestServer,
 } from '../../../lib/mcp-server-config';
 
 interface McpServerCardProps {
@@ -598,7 +599,7 @@ export function McpServerCard({
                         <div className="flex gap-2">
                             <button
                                 onClick={handleTest}
-                                disabled={isTesting || !localConfig.command}
+                                disabled={isTesting || !canTestServer(localConfig)}
                                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
                                 title="Test connection without saving"
                             >
