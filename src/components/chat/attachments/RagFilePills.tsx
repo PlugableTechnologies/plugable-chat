@@ -17,11 +17,8 @@ export const RagFilePills = ({
 }: RagFilePillsProps) => {
     if (files.length === 0 && alwaysOnPaths.length === 0 && !isIndexing) return null;
 
-    // Truncate filename to first 15 chars
-    const truncateFilename = (filename: string) => {
-        if (filename.length <= 15) return filename;
-        return filename.slice(0, 12) + '...';
-    };
+    // The start of a full path is the same for every file; the name is what tells them apart. The path is in the title.
+    const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
     return (
         <div className="rag-file-pill-bar flex flex-wrap gap-2 px-2 py-2 max-w-[900px] mx-auto">
@@ -39,7 +36,7 @@ export const RagFilePills = ({
                     title={`${path} (always-on)`}
                 >
                     <span>🔒</span>
-                    <span>{truncateFilename(path)}</span>
+                    <span className="max-w-[240px] truncate">{fileName(path)}</span>
                 </div>
             ))}
             {/* Removable files */}
@@ -50,7 +47,7 @@ export const RagFilePills = ({
                     title={file}
                 >
                     <span>📄</span>
-                    <span>{truncateFilename(file)}</span>
+                    <span className="max-w-[240px] truncate">{fileName(file)}</span>
                     <button
                         onClick={() => onRemove(file)}
                         className="w-4 h-4 flex items-center justify-center rounded-full hover:bg-emerald-200 text-emerald-600 hover:text-emerald-800 transition-colors"

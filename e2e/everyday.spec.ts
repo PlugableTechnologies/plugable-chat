@@ -208,6 +208,18 @@ test('FILE-02 dropped spreadsheet requires review and a restored draft does not 
     await expect(button(page,'Review and attach files')).toHaveCount(0);
 });
 
+test('FILE-01 an attached document shows its name, is counted, and Clear removes it', async ({page}) => {
+    await openApp(page, {responses:{
+        process_rag_documents:{total_chunks:3,files_processed:1,cache_hits:0,file_errors:[]}, clear_rag_context:true
+    }});
+    await emit(page, 'tauri://drag-drop', {paths:['/fixtures/a/long/folder/harbor-plan.pdf']});
+    await button(page,'Review and attach files').click();
+    await expect(page.locator('.rag-file-pill')).toContainText('harbor-plan.pdf');
+    await expect(button(page,'Attach files')).toContainText('1');
+    await button(page,'Clear').click();
+    await expect(page.locator('.rag-file-pill')).toHaveCount(0);
+});
+
 test('FILE-01 inspect retrieved passages and catch mismatched scalar answers', async ({page}) => {
     await openApp(page, {responses:{
         get_all_chats:[{id:'source',title:'Check answer',preview:'',pinned:false,score:0}],

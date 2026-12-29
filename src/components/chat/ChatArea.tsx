@@ -835,7 +835,7 @@ export function ChatArea() {
                         handleKeyDown={handleKeyDown}
                         textareaRef={textareaRef}
                         isLoading={assistantStreamingActive}
-                        attachedCount={attachedPaths.length + attachedDatabaseTables.length + attachedTools.length + attachedTabularFiles.length}
+                        attachedCount={attachedPaths.length + ragIndexedFiles.length + attachedDatabaseTables.length + attachedTools.length + attachedTabularFiles.length}
                         onAttachFiles={handleAttachFiles}
                         onAttachFolder={handleAttachFolder}
                         onAttachDatabase={handleAttachDatabase}

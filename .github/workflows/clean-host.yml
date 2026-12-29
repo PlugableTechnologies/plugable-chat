@@ -107,8 +107,8 @@ jobs:
           Write-Host "installer SHA256: $((Get-FileHash $setup.FullName).Hash)"
           "INSTALLER=$($setup.FullName)" >> $env:GITHUB_ENV
 
-      - name: Fetch the older release for the upgrade scenario
-        if: ${{ contains(matrix.scenario, 'upgrade-over-old') }}
+      - name: Fetch the older release for the upgrade scenario and the picture of its signature
+        if: ${{ contains(matrix.scenario, 'upgrade-over-old') || contains(matrix.scenario, 'guide-pictures') }}
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path old | Out-Null

@@ -414,6 +414,7 @@ Register "guide-pictures" "user and testing guides" @("guide") "installed app: f
     $files = (Get-ChildItem $unzipped -Recurse -Filter "library.db" | Select-Object -First 1).DirectoryName
     $a = @("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $guide "windows-pictures.ps1"), "-Exe", $Exe, "-Files", $files, "-Out", (Join-Path $ctx.Dir "pictures"))
     if (-not (Test-HasNvidiaDriver)) { $a += "-NoModel" }
+    if ($OldInstaller) { $a += @("-Signed", $OldInstaller) }   # the build under test is not signed yet; the last release is
     $lines = & powershell.exe @a
     $code = $LASTEXITCODE; $lines | ForEach-Object { Write-Host $_ }
     if ($code -ne 0) { $f += @($lines | Where-Object { $_ -like "FAILED*" }); if (-not $f.Count) { $f += "the picture script exited with code $code" } }

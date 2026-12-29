@@ -85,11 +85,24 @@ func press(_ pid: pid_t, _ code: CGKeyCode, _ flags: CGEventFlags = [], _ text: 
         e.post(tap: .cghidEventTap); usleep(8_000)
     }
 }
-/// Not NSWorkspace, which needs a run loop to notice a change of front app.
+/// The system's own record of the front app. NSWorkspace needs a run loop to notice a change, and the accessibility
+/// "focused application" can name the file picker's separate process instead of the app that opened it.
 func frontPid() -> pid_t {
-    var v: CFTypeRef?, pid: pid_t = -1
-    guard AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute as CFString, &v) == .success else { return -1 }
-    AXUIElementGetPid(v as! AXUIElement, &pid); return pid
+    func ask(_ args: [String]) -> String {
+        let c = Process(), o = Pipe(); c.executableURL = URL(fileURLWithPath: "/usr/bin/lsappinfo"); c.arguments = args; c.standardOutput = o
+        guard (try? c.run()) != nil else { return "" }
+        let d = o.fileHandleForReading.readDataToEndOfFile(); c.waitUntilExit(); return String(decoding: d, as: UTF8.self)
+    }
+    let front = ask(["front"]).trimmingCharacters(in: .whitespacesAndNewlines)
+    return pid_t(ask(["info", "-only", "pid", front]).filter(\.isNumber)) ?? -1
+}
+func bringForward(_ app: AXUIElement, _ pid: pid_t) {
+    for _ in 0..<6 where frontPid() != pid {
+        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        if let w = (attr(app, kAXWindowsAttribute) as? [AXUIElement])?.first { AXUIElementPerformAction(w, kAXRaiseAction as CFString) }
+        NSRunningApplication(processIdentifier: pid)?.activate(options: [.activateAllWindows])
+        sleep(1)
+    }
 }
 func expand(_ s: String, _ home: String) -> String { s.replacingOccurrences(of: "{files}", with: root.appendingPathComponent("test-data/tester-files").path).replacingOccurrences(of: "{home}", with: home) }
 
@@ -142,7 +155,7 @@ for s in list["sessions"] as! [[String: Any]] {
             // The system file picker: Go to Folder, the path, then Open. Keys go to this process only.
             // The file panel runs in another process and ignores keys posted to the app, so these are real keystrokes.
             // Each one is sent only while this app is confirmed to be in front, so nothing reaches another program.
-            for _ in 0..<5 where frontPid() != p.processIdentifier { AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue); sleep(1) }
+            bringForward(app, p.processIdentifier)
             press(p.processIdentifier, 5, [.maskCommand, .maskShift]); sleep(1)
             for ch in expand(t, home) { press(p.processIdentifier, 0, [], String(ch)) }
             sleep(1); press(p.processIdentifier, 36); sleep(1); press(p.processIdentifier, 36); sleep(1)

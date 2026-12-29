@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)][string]$Files,
     [Parameter(Mandatory)][string]$Out,
     [string]$Only = "",
+    [string]$Signed = "",   # a signed installer: also photograph its Digital Signatures tab
     [switch]$NoModel   # a computer with no chat model: skip the sessions that need answers
 )
 $ErrorActionPreference = "Stop"
@@ -153,6 +154,27 @@ foreach ($s in $list.sessions) {
         $script:app.Refresh()
         if (-not $script:app.HasExited) { [void]$script:app.CloseMainWindow(); if (-not $script:app.WaitForExit(15000)) { $script:app.Kill() } }
     }
+}
+if ($Signed -and (-not $pick.Count -or "signature" -in $pick)) {
+    # The Properties window belongs to this process, so it is found by its title rather than through the app.
+    try {
+        $item = (New-Object -ComObject Shell.Application).Namespace((Split-Path $Signed)).ParseName((Split-Path $Signed -Leaf))
+        $item.InvokeVerb("Properties")
+        $end = (Get-Date).AddSeconds(30); $tab = $null
+        $isTab = [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, "Digital Signatures")
+        do { Start-Sleep -Milliseconds 500
+            $d = $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) |
+                Where-Object { $_.Current.ClassName -eq "#32770" -and $_.Current.Name -like "*Properties" } | Select-Object -First 1
+            if ($d) { $tab = $d.FindFirst($Down, $isTab) }
+        } while (-not $tab -and (Get-Date) -lt $end)
+        if (-not $tab) { throw "the Digital Signatures tab never appeared" }
+        (Get-Pattern $tab ([System.Windows.Automation.SelectionItemPattern])).Select(); Start-Sleep 2
+        $signer = $d.FindAll($Down, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like "LEANCODE*" } | Select-Object -First 1
+        if (-not $signer) { throw "the signer is not LEANCODE" }
+        [Win]::Shoot([IntPtr]$d.Current.NativeWindowHandle, (Join-Path $Out "win-signature.png"))
+        [IO.File]::WriteAllText((Join-Path $Out "win-signature.json"), '{"id":"win-signature","platform":"windows","marks":[]}')
+        Write-Output "took win-signature"
+    } catch { $bad += "signature"; Write-Output "FAILED signature: $($_.Exception.Message)" }
 }
 if ($bad.Count) { Write-Output "sessions that failed: $($bad -join ', ')"; exit 1 }
 Write-Output "all pictures taken"
