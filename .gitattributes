@@ -28,3 +28,6 @@
 *.ico binary
 *.icns binary
 *.wasm binary
+# Testers get these exact bytes. Converting line endings on Windows breaks the PDF and changes the file sizes.
+test-data/tester-files/** -text
+*.pdf binary

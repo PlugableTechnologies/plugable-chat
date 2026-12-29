@@ -334,6 +334,14 @@ jobs:
           bash scripts/ci/mac-engine-loads.sh "$app" 150
           bash mac-mlx/stage-app.sh "$app" "$RUNNER_TEMP/mlx/Build/Products/Release" "$RUNNER_TEMP/MLX.app"
           codesign --verify --strict "$RUNNER_TEMP/MLX.app/Contents/MacOS/PlugableMLX"
+          ditto -c -k --keepParent "$RUNNER_TEMP/MLX.app" "$RUNNER_TEMP/macos-with-mlx.zip"
+
+      # The disk image below has no MLX engine, so chat on a Mac can only be tried with this one.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-with-mlx-${{ github.sha }}
+          path: ${{ runner.temp }}/macos-with-mlx.zip
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
