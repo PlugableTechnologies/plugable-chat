@@ -171,6 +171,7 @@ function installMock(opts: MockOptions) {
         frontend_ready: () => snapshot,
         get_launch_overrides: () => clone(opts.launchOverrides ?? {}),
         get_settings: () => clone(settings),
+        update_always_on_rag_paths: ({ paths }) => { settings.always_on_rag_paths = clone(paths); return null; },
         get_models: () => ['qwen3.5-4b'],
         get_all_chats: () => [],
         // With nothing cached the app starts its own default-model download, as it does on a first run.
