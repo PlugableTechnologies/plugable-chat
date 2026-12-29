@@ -376,7 +376,8 @@
      "on": "windows"
     },
     {
-     "pause": 3,
+     "wait": "Verified by Plugable",
+     "timeout": 300,
      "on": "windows"
     },
     {
