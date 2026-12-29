@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Search, Wrench, X, Check } from 'lucide-react';
 import { useChatStore, type AttachedTool } from '../../../store/chat-store';
 import { useSettingsStore } from '../../../store/settings-store';
@@ -26,6 +26,15 @@ export const ToolAttachmentModal = ({
     const { attachedTools, addAttachedTool, removeAttachedTool } = useChatStore();
     const { serverStatuses } = useSettingsStore();
     const [query, setQuery] = useState("");
+
+    // Connecting at startup does not fetch the tool list, so without this a server's tools were missing until Sources was opened.
+    useEffect(() => {
+        if (!isOpen) return;
+        const { settings, serverStatuses: known, refreshMcpTools } = useSettingsStore.getState();
+        for (const server of settings?.mcp_servers ?? []) {
+            if (server.enabled && !known[server.id]?.tools) void refreshMcpTools(server.id).catch(() => {});
+        }
+    }, [isOpen]);
 
     if (!isOpen) return null;
 
@@ -97,16 +106,16 @@ export const ToolAttachmentModal = ({
                         ) : (
                             filteredTools.map((tool) => {
                                 const attached = isAttached(tool.key);
+                                const toggle = () => (attached ? removeAttachedTool(tool.key) : addAttachedTool(tool));
                                 return (
                                     <div
                                         key={tool.key}
-                                        onClick={() => {
-                                            if (attached) {
-                                                removeAttachedTool(tool.key);
-                                            } else {
-                                                addAttachedTool(tool);
-                                            }
-                                        }}
+                                        role="checkbox"
+                                        aria-checked={attached}
+                                        aria-label={tool.name}
+                                        tabIndex={0}
+                                        onClick={toggle}
+                                        onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); } }}
                                         className={`group cursor-pointer p-4 rounded-xl border transition-all flex items-start gap-4 ${attached
                                                 ? 'bg-purple-50 border-purple-200 ring-1 ring-purple-200'
                                                 : 'bg-white border-gray-100 hover:border-purple-200 hover:bg-gray-50'

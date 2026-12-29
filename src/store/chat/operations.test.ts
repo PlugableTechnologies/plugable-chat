@@ -69,7 +69,7 @@ test('formatBytes', async () => {
     assert.equal(formatBytes(216 * 1024 ** 2), '216 MB');
 });
 
-import { epEventToAction as _epEventToAction } from './operations.ts';
+import { barPercent, epEventToAction as _epEventToAction } from './operations.ts';
 
 test('ep done with a success message clears the row instead of showing an error', () => {
     const a = _epEventToAction({ phase: 'done', message: 'GPU acceleration ready (CUDA).', failures: [] });
@@ -112,4 +112,10 @@ test('only search-model and GPU-component failures are quiet', () => {
     assert.equal(isQuietOperation('embedding'), true);
     assert.equal(isQuietOperation('ep-registration'), true);
     assert.equal(isQuietOperation('model-download'), false);
+});
+
+test('the bar matches the percentage in the text, and only an unknown amount fills it', () => {
+    assert.equal(barPercent({ percent: undefined, message: 'Downloading search model (onnx/model.onnx) 2%' }), 2);
+    assert.equal(barPercent({ percent: 40, message: 'Downloading qwen3.5-4b' }), 40);
+    assert.equal(barPercent({ percent: undefined, message: 'Loading model...' }), undefined);
 });

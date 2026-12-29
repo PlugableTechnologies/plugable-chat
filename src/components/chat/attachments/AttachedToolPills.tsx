@@ -26,7 +26,7 @@ export const AttachedToolPills = ({
                     title={`${tool.name} on ${tool.server} (always-on)`}
                 >
                     <span>🔒</span>
-                    <span>{tool.name}</span>
+                    <span>{tool.key === 'builtin::sql_select' ? 'Databases' : tool.name}</span>
                 </div>
             ))}
             {/* Removable tools */}

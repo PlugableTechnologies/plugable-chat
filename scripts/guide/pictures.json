@@ -1,0 +1,596 @@
+{
+ "sessions": [
+  {
+   "name": "first",
+   "args": [],
+   "steps": [
+    {
+     "wait": "*Downloading*",
+     "timeout": 60
+    },
+    {
+     "pause": 2
+    },
+    {
+     "shot": "first-start",
+     "mark": [
+      "*Downloading*"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "chat",
+   "args": [],
+   "steps": [
+    {
+     "wait": "Ask anything",
+     "timeout": 240,
+     "on": "mac"
+    },
+    {
+     "enabled": "Message",
+     "timeout": 900,
+     "on": "windows"
+    },
+    {
+     "gone": "*Downloading*",
+     "timeout": 240
+    },
+    {
+     "gone": "*Preparing*",
+     "timeout": 240
+    },
+    {
+     "gone": "File search is ready",
+     "timeout": 60
+    },
+    {
+     "pause": 2
+    },
+    {
+     "shot": "home",
+     "mark": [
+      "Local model",
+      "Message",
+      "New Chat",
+      "Sources",
+      "Settings"
+     ]
+    },
+    {
+     "shot": "version"
+    },
+    {
+     "click": "Attach files"
+    },
+    {
+     "shot": "attach-menu",
+     "mark": [
+      "*📄 Attach Files",
+      "*Attach Folder",
+      "*Attach Database",
+      "*Attach Tool"
+     ]
+    },
+    {
+     "click": "Attach files"
+    },
+    {
+     "click": "New Chat"
+    },
+    {
+     "type": [
+      "Message",
+      "Give me three short tips for a tidy desk."
+     ]
+    },
+    {
+     "click": "Send message"
+    },
+    {
+     "wait": "Regenerate",
+     "timeout": 240
+    },
+    {
+     "shot": "answer",
+     "mark": [
+      "Copy",
+      "Regenerate",
+      "Edit in new chat"
+     ]
+    },
+    {
+     "click": "Regenerate"
+    },
+    {
+     "click": "Send message"
+    },
+    {
+     "wait": "Regenerate",
+     "timeout": 240
+    },
+    {
+     "wait": "Original*"
+    },
+    {
+     "shot": "branches"
+    },
+    {
+     "click": "New Chat"
+    },
+    {
+     "type": [
+      "Message",
+      "Suggest a name for a small bookshop."
+     ]
+    },
+    {
+     "click": "Send message"
+    },
+    {
+     "wait": "Regenerate",
+     "timeout": 240
+    },
+    {
+     "click": "Options for*"
+    },
+    {
+     "shot": "history",
+     "mark": [
+      "Search chats",
+      "Temporary chat",
+      "Archived*",
+      "Rename"
+     ]
+    }
+   ],
+   "model": true
+  },
+  {
+   "name": "store",
+   "args": [],
+   "steps": [
+    {
+     "wait": "Ask anything",
+     "timeout": 240,
+     "on": "mac"
+    },
+    {
+     "enabled": "Message",
+     "timeout": 900,
+     "on": "windows"
+    },
+    {
+     "gone": "*Downloading*",
+     "timeout": 240
+    },
+    {
+     "gone": "*Preparing*",
+     "timeout": 240
+    },
+    {
+     "gone": "File search is ready",
+     "timeout": 60
+    },
+    {
+     "click": "Try sample data"
+    },
+    {
+     "shot": "sample-add",
+     "mark": [
+      "Add sample store"
+     ]
+    },
+    {
+     "click": "Add sample store"
+    },
+    {
+     "click": "Use databases"
+    },
+    {
+     "click": "Enable *"
+    },
+    {
+     "shot": "sample-on",
+     "mark": [
+      "Use databases",
+      "Enable *",
+      "Refresh"
+     ]
+    },
+    {
+     "click": "Refresh"
+    },
+    {
+     "pause": 6
+    },
+    {
+     "click": "Close settings"
+    },
+    {
+     "click": "New Chat"
+    },
+    {
+     "type": [
+      "Message",
+      "Which city has the most customers, and how many?"
+     ]
+    },
+    {
+     "click": "Send message"
+    },
+    {
+     "wait": "Used 1 tool*",
+     "timeout": 240
+    },
+    {
+     "pause": 3
+    },
+    {
+     "gone": "Stop generation",
+     "timeout": 240
+    },
+    {
+     "wait": "Regenerate"
+    },
+    {
+     "shot": "sample-answer",
+     "mark": [
+      "Used 1 tool*"
+     ]
+    },
+    {
+     "click": "Used 1 tool*"
+    },
+    {
+     "pause": 1
+    },
+    {
+     "shot": "sample-lookup"
+    },
+    {
+     "click": "New Chat"
+    },
+    {
+     "type": [
+      "Message",
+      "How many customers are in each city? Show the five largest."
+     ]
+    },
+    {
+     "click": "Send message"
+    },
+    {
+     "wait": "Used 1 tool*",
+     "timeout": 240
+    },
+    {
+     "pause": 3
+    },
+    {
+     "gone": "Stop generation",
+     "timeout": 240
+    },
+    {
+     "wait": "Regenerate"
+    },
+    {
+     "click": "Show chart"
+    },
+    {
+     "show": "Hide chart"
+    },
+    {
+     "shot": "chart"
+    }
+   ],
+   "model": true
+  },
+  {
+   "name": "sources",
+   "args": [],
+   "steps": [
+    {
+     "click": "Sources"
+    },
+    {
+     "shot": "sources",
+     "mark": [
+      "Open SQLite file",
+      "Connect a database",
+      "Manage files and folders"
+     ]
+    },
+    {
+     "click": "Open SQLite file"
+    },
+    {
+     "choose": "{files}/library.db"
+    },
+    {
+     "wait": "Connect database"
+    },
+    {
+     "show": "Connect database"
+    },
+    {
+     "shot": "sqlite-review"
+    },
+    {
+     "click": "Cancel"
+    },
+    {
+     "type": [
+      "Connection name",
+      "Microsoft Learn"
+     ]
+    },
+    {
+     "type": [
+      "MCP server URL",
+      "https://learn.microsoft.com/api/mcp"
+     ]
+    },
+    {
+     "show": "Review connection"
+    },
+    {
+     "shot": "mcp-add",
+     "mark": [
+      "Connection name",
+      "MCP server URL",
+      "Review connection"
+     ]
+    },
+    {
+     "click": "Review connection"
+    },
+    {
+     "show": "Test connection"
+    },
+    {
+     "shot": "mcp-review",
+     "mark": [
+      "Find browser sign-in",
+      "Access token*",
+      "Test connection"
+     ]
+    },
+    {
+     "click": "Models"
+    },
+    {
+     "wait": "*model for Macs*",
+     "on": "mac"
+    },
+    {
+     "pause": 3
+    },
+    {
+     "shot": "models-mac",
+     "on": "mac"
+    },
+    {
+     "wait": "Repair engine",
+     "on": "windows"
+    },
+    {
+     "pause": 3,
+     "on": "windows"
+    },
+    {
+     "shot": "models",
+     "mark": [
+      "Verified by Plugable",
+      "Search models",
+      "Repair engine"
+     ],
+     "on": "windows"
+    },
+    {
+     "click": "Network"
+    },
+    {
+     "click": "Test connection"
+    },
+    {
+     "pause": 15
+    },
+    {
+     "shot": "network"
+    }
+   ]
+  },
+  {
+   "name": "file",
+   "args": [],
+   "steps": [
+    {
+     "wait": "Ask anything",
+     "timeout": 240,
+     "on": "mac"
+    },
+    {
+     "enabled": "Message",
+     "timeout": 900,
+     "on": "windows"
+    },
+    {
+     "gone": "*Downloading*",
+     "timeout": 240
+    },
+    {
+     "gone": "*Preparing*",
+     "timeout": 240
+    },
+    {
+     "gone": "File search is ready",
+     "timeout": 60
+    },
+    {
+     "click": "Analyze a file"
+    },
+    {
+     "choose": "{files}/harbor-trail-plan.pdf"
+    },
+    {
+     "wait": "harbor-trail-plan.pdf"
+    },
+    {
+     "wait": "Clear"
+    },
+    {
+     "type": [
+      "Message",
+      "When is the opening day, and how much does the gravel cost?"
+     ]
+    },
+    {
+     "shot": "file-attached",
+     "mark": [
+      "Attach files",
+      "Clear"
+     ]
+    },
+    {
+     "click": "Send message"
+    },
+    {
+     "wait": "Regenerate",
+     "timeout": 240
+    },
+    {
+     "shot": "check-file-answer"
+    }
+   ],
+   "model": true
+  },
+  {
+   "name": "tool",
+   "args": [
+    "--mcp-server",
+    "{\"id\": \"learn\", \"name\": \"Microsoft Learn\", \"enabled\": true, \"transport\": {\"type\": \"http\", \"url\": \"https://learn.microsoft.com/api/mcp\"}, \"command\": null, \"args\": [], \"env\": {}, \"auto_approve_tools\": false, \"defer_tools\": false}"
+   ],
+   "steps": [
+    {
+     "wait": "Ask anything",
+     "timeout": 240,
+     "on": "mac"
+    },
+    {
+     "enabled": "Message",
+     "timeout": 900,
+     "on": "windows"
+    },
+    {
+     "gone": "*Downloading*",
+     "timeout": 240
+    },
+    {
+     "gone": "*Preparing*",
+     "timeout": 240
+    },
+    {
+     "gone": "File search is ready",
+     "timeout": 60
+    },
+    {
+     "click": "New Chat"
+    },
+    {
+     "click": "Attach files"
+    },
+    {
+     "click": "*Attach Tool"
+    },
+    {
+     "click": "microsoft_docs_search"
+    },
+    {
+     "click": "Done"
+    },
+    {
+     "type": [
+      "Message",
+      "Search Microsoft Learn for how to take a screenshot in Windows."
+     ]
+    },
+    {
+     "click": "Send message"
+    },
+    {
+     "wait": "*Approve*",
+     "timeout": 180
+    },
+    {
+     "shot": "tool-approval"
+    }
+   ],
+   "model": true
+  },
+  {
+   "name": "direct",
+   "args": [
+    "--mcp-server",
+    "{\"id\": \"learn\", \"name\": \"Microsoft Learn\", \"enabled\": true, \"transport\": {\"type\": \"http\", \"url\": \"https://learn.microsoft.com/api/mcp\"}, \"command\": null, \"args\": [], \"env\": {}, \"auto_approve_tools\": false, \"defer_tools\": false}",
+    "--select-tool",
+    "Microsoft Learn MCP Server - microsoft_docs_search"
+   ],
+   "steps": [
+    {
+     "wait": "Ask anything",
+     "timeout": 240,
+     "on": "mac"
+    },
+    {
+     "enabled": "Message",
+     "timeout": 240,
+     "on": "windows"
+    },
+    {
+     "wait": "Messages go directly*",
+     "timeout": 60
+    },
+    {
+     "type": [
+      "Message",
+      "Snipping Tool"
+     ]
+    },
+    {
+     "click": "Send message"
+    },
+    {
+     "pause": 10
+    },
+    {
+     "shot": "direct-tool"
+    }
+   ]
+  },
+  {
+   "name": "error",
+   "args": [
+    "--https-proxy",
+    "http://127.0.0.1:9"
+   ],
+   "steps": [
+    {
+     "wait": "Copy details for support",
+     "timeout": 200
+    },
+    {
+     "pause": 1
+    },
+    {
+     "shot": "error-card",
+     "mark": [
+      "Retry",
+      "Copy details for support"
+     ]
+    }
+   ]
+  }
+ ]
+}

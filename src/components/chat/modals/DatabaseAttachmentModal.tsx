@@ -146,22 +146,22 @@ export const DatabaseAttachmentModal = ({
                                 const nameParts = table.table_fq_name.split('.');
                                 const tableName = nameParts.pop() || table.table_fq_name;
                                 const pathParts = nameParts; // remaining parts (project, dataset, etc.)
+                                const toggle = () => (attached ? removeAttachedTable(table.table_fq_name) : addAttachedTable({
+                                    sourceId: table.source_id,
+                                    sourceName: table.source_name,
+                                    tableFqName: table.table_fq_name,
+                                    columnCount: table.column_count,
+                                }));
 
                                 return (
                                     <div
                                         key={table.table_fq_name}
-                                        onClick={() => {
-                                            if (attached) {
-                                                removeAttachedTable(table.table_fq_name);
-                                            } else {
-                                                addAttachedTable({
-                                                    sourceId: table.source_id,
-                                                    sourceName: table.source_name,
-                                                    tableFqName: table.table_fq_name,
-                                                    columnCount: table.column_count
-                                                });
-                                            }
-                                        }}
+                                        role="checkbox"
+                                        aria-checked={attached}
+                                        aria-label={tableName}
+                                        tabIndex={0}
+                                        onClick={toggle}
+                                        onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); } }}
                                         className={`group cursor-pointer p-4 rounded-xl border transition-all flex items-start gap-4 ${attached
                                                 ? 'bg-amber-50 border-amber-200 ring-1 ring-amber-200'
                                                 : 'bg-white border-gray-100 hover:border-amber-200 hover:bg-gray-50'

@@ -287,7 +287,9 @@ export function McpServerCard({
                 )}
 
                 {/* Expand/collapse */}
-                {expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                <button type="button" aria-expanded={expanded} aria-label={`Details for ${localConfig.name || 'MCP server'}`}>
+                    {expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                </button>
             </div>
 
             {startError && (

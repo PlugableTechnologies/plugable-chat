@@ -458,7 +458,8 @@ fn get_tools() -> Vec<Tool> {
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "message": {"type": "string", "description": "The message to echo back"}
+                    // Real servers send a null default (Microsoft Learn does), and it once broke every question on a Mac.
+                    "message": {"type": "string", "description": "The message to echo back", "default": null}
                 },
                 "required": ["message"]
             }),

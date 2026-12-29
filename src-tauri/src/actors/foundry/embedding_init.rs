@@ -290,7 +290,7 @@ pub async fn run_embedding_init_with_recovery(app: AppHandle, shared: SharedEmbe
     }
 }
 
-pub const ALREADY_LOADED_MESSAGE: &str = "CPU embedding model loaded (GPU model loads on-demand)";
+pub const ALREADY_LOADED_MESSAGE: &str = "File search is ready";
 
 /// Keep the start-up coordinator's view of the embedding model true (it stayed `pending` for ever).
 async fn report_status(app: &AppHandle, status: ResourceStatus) {
@@ -475,7 +475,7 @@ mod tests {
     // R7 (Bob): a Retry that finds the model already loaded must still say "done".
     #[test]
     fn r7_already_loaded_is_reported_as_complete_not_silent() {
-        assert!(ALREADY_LOADED_MESSAGE.contains("loaded"));
+        assert!(ALREADY_LOADED_MESSAGE.contains("ready"));
     }
 
     #[test]

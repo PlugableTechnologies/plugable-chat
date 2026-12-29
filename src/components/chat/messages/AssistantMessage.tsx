@@ -20,6 +20,18 @@ export interface AssistantMessageProps {
     isStreaming?: boolean;
 }
 
+// Models report a lookup either inside their text or beside it; both must show the rows, chart and CSV export.
+const ToolCallWithTable = ({ call }: { call: NonNullable<Message['toolCalls']>[number] }) => {
+    const sqlResult = call.tool === 'sql_select' && !call.isError ? parseSqlQueryResult(call.result) : null;
+    if (!sqlResult?.success || sqlResult.columns.length === 0) return <InlineToolCallResult call={call} />;
+    return (
+        <div className="sql-tool-call-group">
+            <InlineToolCallResult call={call} />
+            <SqlResultTable sqlResult={sqlResult} />
+        </div>
+    );
+};
+
 export const AssistantMessage = memo(function AssistantMessage({
     message,
     isLastMessage,
@@ -145,25 +157,7 @@ export const AssistantMessage = memo(function AssistantMessage({
             if (part.type === 'tool_call') {
                 const toolCallRecord = toolCalls[toolCallIndex];
                 if (toolCallRecord) {
-                    // For sql_select, show accordion THEN formatted table as a single grouped unit
-                    if (toolCallRecord.tool === 'sql_select' && !toolCallRecord.isError) {
-                        const sqlResult = parseSqlQueryResult(toolCallRecord.result);
-                        if (sqlResult && sqlResult.success && sqlResult.columns.length > 0) {
-                            // Wrap in fragment to ensure strict ordering: accordion first, table second
-                            nodes.push(
-                                <div key={`sql-group-${toolCallRecord.id}`} className="sql-tool-call-group">
-                                    <InlineToolCallResult call={toolCallRecord} />
-                                    <SqlResultTable sqlResult={sqlResult} />
-                                </div>
-                            );
-                            toolCallIndex++;
-                            return;
-                        }
-                    }
-                    // Non-SQL tool calls or failed SQL - just show the accordion
-                    nodes.push(
-                        <InlineToolCallResult key={`toolcall-${toolCallRecord.id}`} call={toolCallRecord} />
-                    );
+                    nodes.push(<ToolCallWithTable key={`toolcall-${toolCallRecord.id}`} call={toolCallRecord} />);
                     toolCallIndex++;
                 } else if (showOrphanToolCall(turnInProgress, false)) {
                     // Saved without a result (the app stopped first): say a call was made, not nothing.
@@ -189,7 +183,7 @@ export const AssistantMessage = memo(function AssistantMessage({
                 for (; toolCallIndex < toolCalls.length; toolCallIndex++) {
                     const call = toolCalls[toolCallIndex];
                     nodes.push(
-                        <InlineToolCallResult key={`toolcall-fallback-${call.id}`} call={call} />
+                        <ToolCallWithTable key={`toolcall-fallback-${call.id}`} call={call} />
                     );
                 }
             }
@@ -197,7 +191,7 @@ export const AssistantMessage = memo(function AssistantMessage({
 
         if (shouldInlineFallbackToolCalls && parsedParts.length === 0 && toolCalls.length > 0) {
             toolCalls.forEach((call) => {
-                nodes.push(<InlineToolCallResult key={`toolcall-fallback-${call.id}`} call={call} />);
+                nodes.push(<ToolCallWithTable key={`toolcall-fallback-${call.id}`} call={call} />);
             });
         }
 

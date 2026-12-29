@@ -561,7 +561,7 @@ pub async fn update_database_toolbox_config(
     use crate::actors::database_toolbox_actor::DatabaseToolboxMsg;
 
     let mut guard = settings_state.settings.write().await;
-    guard.database_toolbox = config.clone();
+    guard.set_databases(config.clone());
     settings::save_settings(&guard).await?;
 
     // Refresh the SettingsStateMachine (Tier 1)

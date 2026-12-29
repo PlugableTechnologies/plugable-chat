@@ -120,9 +120,16 @@ export function modelsTabNotice(args: {
     return { kind: 'gpu', tone: cardTone(a), headline: a.headline, lines: cardLines(a).slice(1) };
 }
 
+/** On a Mac the one model is built in. The catalog, engine and GPU cards describe the Windows engine, and on a Mac they
+ *  read as faults ("Service: Not available", "Checking GPU acceleration..." for ever). */
+export function builtInMacModel(currentModel: string | null | undefined, listed: string[]): string | null {
+    return [currentModel ?? '', ...listed].find((id) => id.toLowerCase().startsWith('mlx-')) ?? null;
+}
+
 /** `qwen3.5-4b-cuda-gpu:4` runs on the GPU; ids without a device marker are CPU builds. Mirrors Device::from_model_id. */
 export function deviceFromModelId(id: string | null | undefined): 'GPU' | 'CPU' | null {
     if (!id || id === 'Loading...' || id === 'No models' || id === 'Downloading...') return null;
     const base = id.toLowerCase().split(':')[0];
+    if (base.startsWith('mlx-')) return 'GPU'; // MLX models run on the Mac's own GPU
     return /-(gpu|cuda|trt|webgpu|dml)\b|-gpu/.test(base) ? 'GPU' : 'CPU';
 }

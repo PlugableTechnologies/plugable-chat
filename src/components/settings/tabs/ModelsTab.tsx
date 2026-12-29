@@ -5,7 +5,7 @@ import { useChatStore } from '../../../store/chat-store';
 import { FoundryModelCard } from '../cards/FoundryModelCard';
 import type { ModelDeviceFilter } from '../types';
 import { effectiveDeviceFilter } from '../../../store/chat/gpu-diagnostics';
-import { modelsTabNotice, type GpuAssessment } from '../../../lib/gpu-assessment';
+import { builtInMacModel, modelsTabNotice, type GpuAssessment } from '../../../lib/gpu-assessment';
 import { SupportCopyButton } from '../../SupportCopyButton';
 import { matchesModelQuery } from '../../../lib/model-filter';
 import { isDownloadPending, type DownloadEntry } from '../../../store/chat/downloads';
@@ -34,7 +34,7 @@ export function ModelsTab() {
     const [repairing, setRepairing] = useState(false);
     const [repairDone, setRepairDone] = useState('');
 
-    const { downloads, downloadModel, cancelModelDownload } = useChatStore();
+    const { downloads, downloadModel, cancelModelDownload, currentModel } = useChatStore();
 
     // Fetch all data on mount
     useEffect(() => {
@@ -238,6 +238,16 @@ export function ModelsTab() {
             model.name.toLowerCase().includes(id.toLowerCase())
         );
     };
+
+    const macModel = builtInMacModel(currentModel, cachedModelIds);
+    if (macModel) {
+        return (
+            <div className="models-tab mac-model p-4 border border-gray-200 rounded-lg text-sm text-gray-700">
+                <p className="font-medium text-gray-900">{macModel}</p>
+                <p className="mt-1">This is the model for Macs. It runs on your Mac&apos;s own graphics processor, so there is nothing to choose or set up here.</p>
+            </div>
+        );
+    }
 
     const serviceEndpoint = serviceStatus?.endpoints?.[0] || 'Not available';
 

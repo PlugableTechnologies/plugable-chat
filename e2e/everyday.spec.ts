@@ -226,6 +226,37 @@ test('FILE-01 inspect retrieved passages and catch mismatched scalar answers', a
     await expect(page.getByText('Juniper owns 17 books.')).toBeVisible();
 });
 
+test('MCP-01 Attach Tool lists the tools of a connected server without opening Sources first', async ({page}) => {
+    await openApp(page, {responses:{
+        get_settings: {mcp_servers:[{id:'remote',name:'Books',enabled:true,transport:{type:'http',url:'https://example.org/mcp'},args:[],env:{}}],
+            database_toolbox:{enabled:false,sources:[]}, always_on_rag_paths:[], always_on_builtin_tools:[],always_on_mcp_tools:[],always_on_tables:[]},
+        sync_mcp_servers:[{server_id:'remote',success:true,error:null}],
+        list_mcp_tools:[{name:'lookup',description:'Look up a book'}]
+    }});
+    await button(page,'Attach files').click();
+    await page.getByText('Attach Tool',{exact:true}).click();
+    const tool = page.getByRole('checkbox',{name:'lookup',exact:true});
+    await tool.focus();
+    await page.keyboard.press('Space');
+    await expect(tool).toBeChecked();
+});
+
+test('DB-01 a lookup reported beside the text still shows its rows, chart and export', async ({page}) => {
+    await openApp(page, {responses:{
+        get_all_chats:[{id:'source',title:'City totals',preview:'',pinned:false,score:0}],
+        load_chat:JSON.stringify([
+            {role:'user',content:'How many customers are in each city?'},
+            {role:'assistant',content:'Portland has the most.', toolCalls:[{id:'1',tool:'sql_select',server:'builtin',arguments:{},isError:false,
+                result:JSON.stringify({success:true,columns:['city','total'],rows:[['Portland',122],['Tucson',100]],row_count:2})}]}
+        ])
+    }});
+    await button(page,'City totals').click();
+    await expect(page.getByText('2 rows returned')).toBeVisible();
+    await expect(button(page,'Export CSV')).toBeVisible();
+    await button(page,'Show chart').click();
+    await expect(page.getByText('total by city · first 2 rows')).toBeVisible();
+});
+
 test('MCP-04 token discovery rejects invalid credentials and saves only after review', async ({page}) => {
     await openApp(page);
     await button(page, 'Connect data').click();

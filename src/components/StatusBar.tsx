@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
-import { listOperations, formatBytes, describeOperationError, type OperationEntry } from '../store/chat/operations';
+import { listOperations, formatBytes, describeOperationError, barPercent, type OperationEntry } from '../store/chat/operations';
 import { startupBarModel, searchFeaturesUnavailable, SEARCH_UNAVAILABLE_CHIP_TEXT } from '../store/chat/startup-display';
 import { downloadToOperationEntry, listDownloads, type DownloadEntry } from '../store/chat/downloads';
 import { isDownloadStalled, smallerModelButtonText, smallerModelOffer } from '../store/chat/download-recovery';
@@ -219,8 +219,8 @@ function OperationRow({ op, onRetry, onDismiss, onCancel, smallerModelText, onUs
                     {op.state === 'active' && (
                         <div className="mt-1 h-1.5 w-full rounded-full bg-black/10 overflow-hidden">
                             <div
-                                className={`h-full ${tone.bar} transition-all ${op.percent === undefined ? 'animate-pulse w-full' : ''}`}
-                                style={op.percent === undefined ? undefined : { width: `${op.percent}%` }}
+                                className={`h-full ${tone.bar} transition-all ${barPercent(op) === undefined ? 'animate-pulse w-full' : ''}`}
+                                style={barPercent(op) === undefined ? undefined : { width: `${barPercent(op)}%` }}
                             />
                         </div>
                     )}

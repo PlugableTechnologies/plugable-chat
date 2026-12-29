@@ -44,7 +44,8 @@ struct Request: Decodable {
 extension JSONValue {
     var schemaValue: any Sendable {
         switch self {
-        case .null: return NSNull()
+        // The chat template throws on NSNull, so one tool with "default": null failed every question asked with it.
+        case .null: return (any Sendable)?.none
         case .bool(let v): return v
         case .int(let v): return v
         case .double(let v): return v

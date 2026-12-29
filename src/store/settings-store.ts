@@ -602,6 +602,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         try {
             const problems = await invoke<string[] | null>('update_database_toolbox_config', { config });
             console.log('[SettingsStore] database_toolbox config updated');
+            // Turning a database on also turns on the tool that reads it. Without this copy, the next change to the
+            // built-in tools would send the old list back and switch the database off for chats again.
+            const saved = await invoke<AppSettings>('get_settings').catch(() => null);
+            const latest = get().settings;
+            if (latest && Array.isArray(saved?.always_on_builtin_tools)) {
+                set({ settings: { ...latest, always_on_builtin_tools: saved.always_on_builtin_tools } });
+            }
             return problems ?? [];
         } catch (e: any) {
             console.error('[SettingsStore] Failed to update database_toolbox config:', e);

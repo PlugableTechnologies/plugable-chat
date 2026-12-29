@@ -403,6 +403,23 @@ Register "sources-ui" "MCP-02" @("cpu") "installed app: open Sources, correct a 
     return @{ Failures = $f }
 }
 
+# Its own tag, so no group of scenarios runs it: it makes pictures for the guides, it is not a release check.
+Register "guide-pictures" "user and testing guides" @("guide") "installed app: follow the guides' steps and photograph each screen" {
+    param($ctx)
+    $f = @(Start-Fresh $ctx); if ($f.Count) { return @{ Failures = $f } }
+    $guide = @((Join-Path $PSScriptRoot "../guide"), $PSScriptRoot) | Where-Object { Test-Path (Join-Path $_ "windows-pictures.ps1") } | Select-Object -First 1
+    $unzipped = Join-Path $ctx.Dir "tester-files"
+    $zip = @((Join-Path $PSScriptRoot "../../test-data/plugable-chat-test-files.zip"), (Join-Path $PSScriptRoot "plugable-chat-test-files.zip")) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    Expand-Archive -LiteralPath $zip -DestinationPath $unzipped -Force
+    $files = (Get-ChildItem $unzipped -Recurse -Filter "library.db" | Select-Object -First 1).DirectoryName
+    $a = @("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $guide "windows-pictures.ps1"), "-Exe", $Exe, "-Files", $files, "-Out", (Join-Path $ctx.Dir "pictures"))
+    if (-not (Test-HasNvidiaDriver)) { $a += "-NoModel" }
+    $lines = & powershell.exe @a
+    $code = $LASTEXITCODE; $lines | ForEach-Object { Write-Host $_ }
+    if ($code -ne 0) { $f += @($lines | Where-Object { $_ -like "FAILED*" }); if (-not $f.Count) { $f += "the picture script exited with code $code" } }
+    return @{ Failures = $f }
+}
+
 Register "baseline" "#1 #2" @("cpu") "fresh install, first run on a healthy host: hook ran, embedding and ready ok" {
     param($ctx)
     $f = @(Start-Fresh $ctx); if ($f.Count) { return @{ Failures = $f } }

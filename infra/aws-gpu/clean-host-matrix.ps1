@@ -47,6 +47,12 @@ function Get-Local($src, $name) {
 
 $raw = "https://raw.githubusercontent.com/PlugableTechnologies/plugable-chat/$Sha/scripts/ci"
 foreach ($f in "faults.ps1", "CleanHost.psm1", "rc3-settings.json", "check-chat-store-integrity.mjs") { Invoke-WebRequest -UseBasicParsing "$raw/$f" -OutFile (Join-Path $ci $f) }
+if ($Scenario -contains "guide-pictures") {
+    $top = "https://raw.githubusercontent.com/PlugableTechnologies/plugable-chat/$Sha"
+    foreach ($f in "scripts/guide/windows-pictures.ps1", "scripts/guide/pictures.json", "test-data/plugable-chat-test-files.zip") {
+        Invoke-WebRequest -UseBasicParsing "$top/$f" -OutFile (Join-Path $ci (Split-Path $f -Leaf))
+    }
+}
 
 $args2 = @{
     Installer = (Get-Local $Installer "setup.exe")

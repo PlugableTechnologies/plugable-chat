@@ -1157,6 +1157,9 @@ pub async fn run_agentic_loop(
                         "message": format!("Tool '{}' not allowed in '{}' state", resolved_tool_call.tool, current_state)
                     }),
                 );
+                // Otherwise the turn ends as a blank answer with nothing to act on.
+                let _ = app_handle.emit("chat-notice", serde_json::json!({ "level": "warning",
+                    "text": format!("The model tried to use {}, which is not on for this chat, so there is no answer. Turn it on in Settings, or attach it with the + button, and ask again.", resolved_tool_call.tool) }));
                 continue;
             }
             

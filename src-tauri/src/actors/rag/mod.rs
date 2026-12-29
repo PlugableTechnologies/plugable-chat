@@ -9,7 +9,7 @@
 
 mod cache_manager;
 mod document_chunker;
-mod file_processor;
+pub(crate) mod file_processor;
 mod pdf_extractor;
 mod retrieval_actor;
 

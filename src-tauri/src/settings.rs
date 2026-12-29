@@ -812,6 +812,11 @@ pub struct AppSettings {
     #[serde(default)]
     pub always_on_builtin_tools: Vec<String>,
 
+    /// Set once a database left on by a release before 1.0.0-rc4 has been given to chats. Those releases saved
+    /// the switch but not the tool that reads the tables, so every question was answered "no data was provided".
+    #[serde(default)]
+    pub databases_given_to_chats: bool,
+
     /// Always-on MCP tools in "server_id::tool_name" format
     /// These appear as locked pills in the UI and are always available.
     #[serde(default)]
@@ -910,6 +915,36 @@ impl AppSettings {
         }
 
         configs
+    }
+
+    /// Save the database settings from the screen. A database that is newly on is also given to chats: the switch says the
+    /// model can read it. One that was already on is left alone, so turning the tool off by hand is respected.
+    pub fn set_databases(&mut self, config: DatabaseToolboxConfig) {
+        let on = |c: &DatabaseToolboxConfig, id: &str| c.enabled && c.sources.iter().any(|s| s.enabled && s.id == id);
+        let newly_on = config.sources.iter().any(|s| on(&config, &s.id) && !on(&self.database_toolbox, &s.id));
+        self.database_toolbox = config;
+        if newly_on {
+            self.give_databases_to_chats();
+        }
+    }
+
+    fn give_databases_to_chats(&mut self) {
+        if !self.is_builtin_always_on("sql_select") {
+            self.always_on_builtin_tools.push("sql_select".to_string());
+        }
+    }
+
+    /// A database is switched on for every chat, so its tables are looked through without attaching them one by one.
+    pub fn chats_read_databases(&self) -> bool {
+        self.is_builtin_always_on("sql_select") && self.database_toolbox.enabled && self.database_toolbox.sources.iter().any(|s| s.enabled)
+    }
+
+    /// Once, for a config saved by a release that left the tool off.
+    pub fn repair_databases_not_given_to_chats(&mut self) {
+        if !self.databases_given_to_chats && self.database_toolbox.enabled && self.database_toolbox.sources.iter().any(|s| s.enabled) {
+            self.give_databases_to_chats();
+        }
+        self.databases_given_to_chats = true;
     }
 
     /// `get_all_mcp_configs` for the MCP host, which must not start a program for a database the app
@@ -1057,6 +1092,7 @@ impl AppSettings {
             rag_dominant_threshold: default_rag_dominant_threshold(),
             // Always-on configuration (empty by default)
             always_on_builtin_tools: Vec::new(),
+            databases_given_to_chats: true,
             always_on_mcp_tools: Vec::new(),
             always_on_tables: Vec::new(),
             always_on_rag_paths: Vec::new(),
@@ -1410,6 +1446,8 @@ pub async fn load_settings() -> AppSettings {
 
     // Normalize tool format config after load
     settings.tool_call_formats.normalize();
+
+    settings.repair_databases_not_given_to_chats();
 
     // Ensure default servers exist (migration)
     ensure_default_servers(&mut settings);
@@ -1824,6 +1862,41 @@ mod dev_server_seed_tests {
         assert!(matches!(&routes[0], crate::actors::native_sqlite::SqliteRoute::File(p) if p.ends_with(SAMPLE_DATABASE)));
         assert!(matches!(&routes[1], crate::actors::native_sqlite::SqliteRoute::Incomplete(why) if why.contains("Open SQLite file")));
         assert!(settings.database_toolbox.sources.iter().all(|s| s.command.is_none()));
+    }
+
+    /// The clicks in the guide: Try sample data, Add sample store, Use databases, the store's switch, Refresh. Every
+    /// automated run used `--enable-demo-db`, which set the tool as well, so none of them saw it missing.
+    #[test]
+    fn turning_a_database_on_by_hand_gives_it_to_chats() {
+        let mut settings = AppSettings::default();
+        let mut config = DatabaseToolboxConfig { enabled: true, sources: vec![DatabaseSourceConfig { enabled: false, ..default_demo_database_source() }], ..Default::default() };
+        settings.set_databases(config.clone());
+        assert!(!settings.is_builtin_always_on("sql_select"), "no database is on yet");
+        config.sources[0].enabled = true;
+        settings.set_databases(config.clone());
+        assert!(settings.chats_read_databases() && settings.should_run_internal_schema_search());
+
+        settings.always_on_builtin_tools.clear();
+        settings.set_databases(config.clone());
+        assert!(!settings.is_builtin_always_on("sql_select"), "turning the tool off by hand survives an unrelated save");
+        config.enabled = false;
+        settings.set_databases(config.clone());
+        config.enabled = true;
+        settings.set_databases(config);
+        assert!(settings.is_builtin_always_on("sql_select"), "Use databases was turned on again");
+    }
+
+    #[test]
+    fn a_database_left_on_by_an_older_release_is_given_to_chats_once() {
+        let old = AppSettings { database_toolbox: DatabaseToolboxConfig { enabled: true, sources: vec![DatabaseSourceConfig { enabled: true, ..default_demo_database_source() }], ..Default::default() }, ..Default::default() };
+        let mut json = serde_json::to_value(&old).unwrap();
+        json.as_object_mut().unwrap().remove("databases_given_to_chats");
+        let mut settings: AppSettings = serde_json::from_value(json).unwrap();
+        settings.repair_databases_not_given_to_chats();
+        assert!(settings.is_builtin_always_on("sql_select"));
+        settings.always_on_builtin_tools.clear();
+        settings.repair_databases_not_given_to_chats();
+        assert!(!settings.is_builtin_always_on("sql_select"), "only once");
     }
 
     #[test]

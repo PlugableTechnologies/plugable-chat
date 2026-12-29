@@ -92,11 +92,18 @@ test('r5: when only the backend knows the catalog failed (empty list, no rejecti
     assert.ok(!/no gpu/i.test(n.headline));
 });
 
-import { deviceFromModelId } from './gpu-assessment.ts';
+import { builtInMacModel, deviceFromModelId } from './gpu-assessment.ts';
+
+test('a Mac shows its built-in model instead of the Windows engine cards', () => {
+    assert.equal(builtInMacModel('mlx-qwen3.5-4b', []), 'mlx-qwen3.5-4b');
+    assert.equal(builtInMacModel('Loading...', ['mlx-qwen3.5-4b']), 'mlx-qwen3.5-4b');
+    assert.equal(builtInMacModel('qwen3.5-4b-cuda-gpu:4', ['qwen3.5-4b-cuda-gpu:4']), null);
+});
 
 test('the active device is read from the model id, and placeholders say nothing', () => {
     assert.equal(deviceFromModelId('qwen3.5-4b-cuda-gpu:4'), 'GPU');
     assert.equal(deviceFromModelId('qwen3.5-4b-generic-cpu:3'), 'CPU');
+    assert.equal(deviceFromModelId('mlx-qwen3.5-4b'), 'GPU');
     assert.equal(deviceFromModelId('Loading...'), null);
     assert.equal(deviceFromModelId(null), null);
 });

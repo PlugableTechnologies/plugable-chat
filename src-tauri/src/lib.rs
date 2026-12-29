@@ -52,6 +52,8 @@ pub mod settings_state_machine;
 pub mod state_machine;
 pub mod system_prompt;
 pub mod tabular_parser;
+#[cfg(test)]
+mod tester_files_tests;
 pub mod toolbox_install;
 pub mod tool_execution;
 pub mod tool_parsing;
@@ -480,6 +482,7 @@ async fn chat(
     let tool_use_examples_enabled = settings.tool_use_examples_enabled;
     let tool_use_examples_max = settings.tool_use_examples_max;
     let database_toolbox_config = settings.database_toolbox.clone();
+    let chats_read_databases = settings.chats_read_databases();
     
     // Always-on configuration
     let always_on_builtin_tools = settings.always_on_builtin_tools.clone();
@@ -711,7 +714,7 @@ async fn chat(
     }
 
     // Ensure database toolbox actor is initialized if database tools are enabled
-    let db_tools_available = turn_config.mode.has_sql();
+    let db_tools_available = turn_config.mode.has_sql() || chats_read_databases;
     let mut unreadable_database = None;
     let mut unreadable_note = None;
     if db_tools_available {
@@ -971,9 +974,9 @@ async fn chat(
         }
     }
 
-    // Compute effective tables (explicit attachments + always-on tables)
+    // Compute effective tables (explicit attachments + always-on tables + databases switched on for every chat)
     // Schema search only runs when we have effective tables to work with
-    let has_effective_tables = !turn_attached_tables.is_empty() || !always_on_tables.is_empty();
+    let has_effective_tables = !turn_attached_tables.is_empty() || !always_on_tables.is_empty() || chats_read_databases;
     let should_run_schema_search = has_effective_tables 
         && (schema_search_enabled || internal_schema_search || sql_select_enabled);
     
@@ -1684,7 +1687,8 @@ async fn get_system_prompt_preview(
         .collect();
 
     // Gate auto-discovery based on effective attachments (explicit + always-on)
-    let has_effective_tables = !turn_context.attached_tables.is_empty() || !always_on_tables.is_empty();
+    let has_effective_tables = !turn_context.attached_tables.is_empty() || !always_on_tables.is_empty()
+        || settings_for_resolver.chats_read_databases();
     let internal_schema_search = settings_for_resolver.should_run_internal_schema_search();
     let should_run_schema_search = has_effective_tables
         && (schema_search_enabled || internal_schema_search || sql_select_enabled);

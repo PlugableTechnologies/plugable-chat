@@ -214,3 +214,11 @@ export function describeOperationError(key: OperationKey, message: string): Oper
     }
     return { summary, details, quiet };
 }
+
+/** How full to draw the bar. The search model reports its percentage only in the text, and the bar used to draw itself
+ *  full beside "2%". `undefined` means the amount is not known. */
+export function barPercent(op: Pick<OperationEntry, 'percent' | 'message'>): number | undefined {
+    if (op.percent !== undefined) return op.percent;
+    const inText = /(\d{1,3})%\s*$/.exec(op.message);
+    return inText ? Math.min(100, Number(inText[1])) : undefined;
+}

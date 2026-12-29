@@ -1,0 +1,19 @@
+{
+  "csv_total": 1264,
+  "csv_by_region": {
+    "North": 444,
+    "South": 318,
+    "East": 302,
+    "West": 200
+  },
+  "xlsx_total": 1202.51,
+  "xlsx_rows": 24,
+  "db_books": 37,
+  "db_not_returned": 30,
+  "db_by_shelf": {
+    "Fiction": 14,
+    "History": 10,
+    "Science": 8,
+    "Travel": 5
+  }
+}
