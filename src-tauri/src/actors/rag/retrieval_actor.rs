@@ -17,7 +17,7 @@ use arrow_array::{
 use arrow_schema::Schema;
 use fastembed::TextEmbedding;
 use futures::StreamExt;
-use lancedb::query::{ExecutableQuery, QueryBase, Select};
+use lancedb::query::{ExecutableQuery, QueryBase};
 use lancedb::Table;
 use lru::LruCache;
 // sha2 is available if needed for cache key hashing in the future
@@ -51,6 +51,9 @@ pub struct RagRetrievalActor {
     rx: mpsc::Receiver<RagMsg>,
     /// Active connections to per-directory sidecar databases
     connections: HashMap<PathBuf, DirectoryConnection>,
+    /// Files attached now. The index beside a folder outlives the app, so it can also hold documents attached in an
+    /// earlier session; a question must never read those.
+    attached: HashSet<String>,
     /// App handle for emitting events
     app_handle: Option<AppHandle>,
     /// Persistent LRU cache for chunk embeddings (hash -> vector)
@@ -62,6 +65,7 @@ impl RagRetrievalActor {
         Self {
             rx,
             connections: HashMap::new(),
+            attached: HashSet::new(),
             app_handle,
             embedding_lru_cache: LruCache::new(
                 NonZeroUsize::new(EMBEDDING_LRU_CAPACITY).unwrap(),
@@ -128,6 +132,7 @@ impl RagRetrievalActor {
                 }
                 RagMsg::ClearContext { respond_to } => {
                     println!("RagActor: Clearing context");
+                    self.attached.clear();
                     let result = self.clear_all_tables().await;
                     let _ = respond_to.send(result);
                 }
@@ -136,6 +141,8 @@ impl RagRetrievalActor {
                     respond_to,
                 } => {
                     println!("RagActor: Removing file from index: {}", source_file);
+                    // A folder is removed by its own path, which takes every file in it.
+                    self.attached.retain(|f| !Path::new(f).starts_with(&source_file));
                     let result = self.remove_file(&source_file).await;
                     let _ = respond_to.send(result);
                 }
@@ -208,29 +215,7 @@ impl RagRetrievalActor {
     }
 
     async fn get_indexed_files(&self) -> Vec<String> {
-        let mut all_files = HashSet::new();
-
-        for conn in self.connections.values() {
-            if let Ok(mut query) = conn
-                .file_cache_table
-                .query()
-                .select(Select::Columns(vec!["file_path".to_string()]))
-                .execute()
-                .await
-            {
-                while let Some(Ok(batch)) = query.next().await {
-                    if let Some(col) = batch.column_by_name("file_path") {
-                        if let Some(arr) = col.as_any().downcast_ref::<StringArray>() {
-                            for i in 0..arr.len() {
-                                all_files.insert(arr.value(i).to_string());
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        all_files.into_iter().collect()
+        self.attached.iter().cloned().collect()
     }
 
     // ========================================================================
@@ -456,6 +441,7 @@ impl RagRetrievalActor {
             }
         }
 
+        self.attached.extend(files_to_process.iter().map(|p| p.to_string_lossy().to_string()));
         let total_files = files_to_process.len();
         println!("RagActor: Found {} files to process", total_files);
 
@@ -974,8 +960,18 @@ impl RagRetrievalActor {
 
         // Query each connection in parallel
         for (cache_dir, conn) in &self.connections {
+            let names: Vec<String> = self
+                .attached
+                .iter()
+                .filter(|f| self.get_cache_dir_for_file(Path::new(f)) == *cache_dir)
+                .map(|f| format!("'{}'", f.replace("'", "''")))
+                .collect();
+            if names.is_empty() {
+                continue;
+            }
+            let only_attached = format!("source_file IN ({})", names.join(", "));
             let table = &conn.chunks_table;
-            let query = match table.query().nearest_to(query_vector.clone()) {
+            let query = match table.query().only_if(only_attached).nearest_to(query_vector.clone()) {
                 Ok(q) => q,
                 Err(e) => {
                     println!(
@@ -1153,6 +1149,27 @@ mod tests {
     // ========================================================================
     // PERMISSION & ACCESS TESTS
     // ========================================================================
+
+    #[tokio::test]
+    async fn a_question_reads_only_the_documents_attached_now() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |n: &str| dir.path().join(n).to_string_lossy().to_string();
+        let (now, before) = (path("now.txt"), path("before.txt"));
+        let mut actor = create_test_actor();
+        actor.ensure_connection_for_path(Path::new(&now)).await.unwrap();
+        let chunk = |file: &str| IndexedChunk {
+            id: file.into(), hash: file.into(), file_crc32: 1, content: "x".into(), heading_context: String::new(),
+            source_file: file.into(), chunk_index: 0, vector: vec![0.1; 768],
+        };
+        let cache = actor.get_cache_dir_for_file(Path::new(&now));
+        let table = actor.connections[&cache].chunks_table.clone();
+        // Both are in the index on disk, as after an earlier session; only one is attached in this one.
+        actor.save_chunks_to_db(&table, vec![chunk(&now), chunk(&before)]).await.unwrap();
+        assert!(actor.search_documents(vec![0.1; 768], 10).await.is_empty());
+        actor.attached.insert(now.clone());
+        let found = actor.search_documents(vec![0.1; 768], 10).await;
+        assert_eq!(found.iter().map(|c| c.source_file.as_str()).collect::<Vec<_>>(), [now.as_str()]);
+    }
 
     #[tokio::test]
     #[cfg(unix)] // chmod only works on Unix

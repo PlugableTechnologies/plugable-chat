@@ -2408,8 +2408,6 @@ pub fn run() {
             cancel_generation,
             get_turn_status,
             // RAG commands
-            select_files,
-            select_folder,
             process_rag_documents,
             search_rag_context,
             clear_rag_context,

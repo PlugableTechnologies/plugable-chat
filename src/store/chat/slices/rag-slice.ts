@@ -20,6 +20,7 @@ export interface RagSlice {
     clearAttachedPaths: () => void;
     processRagDocuments: () => Promise<RagIndexResult | null>;
     searchRagContext: (query: string, limit?: number) => Promise<RagChunk[]>;
+    indexAlwaysOnFiles: (paths: string[]) => Promise<void>;
     clearRagContext: () => Promise<void>;
     fetchRagIndexedFiles: () => Promise<void>;
     removeRagFile: (sourceFile: string) => Promise<void>;
@@ -222,6 +223,21 @@ export const createRagSlice: StateCreator<
         }
     },
     
+    indexAlwaysOnFiles: async (paths: string[]) => {
+        // Asked before every question: a new chat clears the index, and files already read are skipped by the backend.
+        set({ isIndexingRag: true });
+        let problem: string | null = null;
+        try {
+            const result = await invoke<RagIndexResult>('process_rag_documents', { paths });
+            problem = result?.file_errors?.[0]?.error ?? null;
+        } catch (e: any) {
+            problem = String(e?.message ?? e);
+        }
+        set({ isIndexingRag: false, operationStatus: problem ? {
+            type: 'error', message: `An always-on file could not be read: ${problem}`, startTime: Date.now(),
+        } : null, ...(problem ? { statusBarDismissed: false } : {}) } as any);
+    },
+
     clearRagContext: async () => {
         console.log('[ChatStore] Clearing RAG context');
         try {

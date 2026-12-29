@@ -152,62 +152,22 @@ pub async fn update_chat(
     rx.await.map_err(|_| "Vector actor died".to_string())
 }
 
-/// Cancel an in-progress generation
+/// Cancel the answer being written. Only one is written at a time, so there is nothing to match: a number kept by
+/// the screen never agreed with the one kept here, and every Stop was ignored while the model kept running.
 #[tauri::command]
-pub async fn cancel_generation(
-    generation_id: u32,
-    cancellation_state: State<'_, CancellationState>,
-) -> Result<(), String> {
-    println!("\n[cancel_generation] STOP BUTTON PRESSED - User requested cancellation");
-    println!(
-        "[cancel_generation] Requested generation_id: {}",
-        generation_id
-    );
+pub async fn cancel_generation(cancellation_state: State<'_, CancellationState>) -> Result<(), String> {
+    let stopped = stop_answer(&cancellation_state).await;
+    println!("[cancel_generation] Stop pressed; an answer was being written: {stopped}");
     let _ = std::io::stdout().flush();
-
-    // Check if this matches the current generation
-    let current_gen = {
-        let guard = cancellation_state.current_generation_id.read().await;
-        *guard
-    };
-
-    println!(
-        "[cancel_generation] Current active generation_id: {}",
-        current_gen
-    );
-    let _ = std::io::stdout().flush();
-
-    if current_gen != generation_id {
-        println!(
-            "[cancel_generation] Mismatch - requested {} but active is {}, ignoring",
-            generation_id, current_gen
-        );
-        return Ok(());
-    }
-
-    // Send cancel signal
-    let signal = {
-        let guard = cancellation_state.cancel_signal.read().await;
-        guard.clone()
-    };
-
-    if let Some(sender) = signal {
-        println!("[cancel_generation] Sending cancel signal to generation {}", generation_id);
-        let _ = std::io::stdout().flush();
-        if let Err(e) = sender.send(true) {
-            println!(
-                "[cancel_generation] Warning: failed to send cancel signal: {:?}",
-                e
-            );
-        } else {
-            println!("[cancel_generation] Cancel signal sent successfully");
-        }
-    } else {
-        println!("[cancel_generation] No active cancel signal channel found");
-    }
-    let _ = std::io::stdout().flush();
-
     Ok(())
+}
+
+/// True when an answer was still being written and has now been told to stop.
+async fn stop_answer(state: &CancellationState) -> bool {
+    match state.cancel_signal.read().await.as_ref() {
+        Some(sender) => sender.send(true).is_ok(),
+        None => false,
+    }
 }
 
 /// Get the current turn progress status
@@ -273,4 +233,27 @@ pub async fn export_chat_content(format: String, content: String) -> Result<bool
     }
     file.write(content.as_bytes()).await.map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod stop_tests {
+    use super::*;
+    use std::sync::Arc;
+    use tokio::sync::{watch, RwLock};
+
+    #[tokio::test]
+    async fn stop_reaches_the_answer_being_written_whatever_its_number() {
+        let state = CancellationState {
+            cancel_signal: Arc::new(RwLock::new(None)),
+            current_generation_id: Arc::new(RwLock::new(0)),
+        };
+        assert!(!stop_answer(&state).await, "nothing is being written yet");
+        for number in 1..4 {
+            let (tx, rx) = watch::channel(false);
+            *state.current_generation_id.write().await = number;
+            *state.cancel_signal.write().await = Some(tx);
+            assert!(stop_answer(&state).await);
+            assert!(*rx.borrow(), "answer {number} was not told to stop");
+        }
+    }
 }

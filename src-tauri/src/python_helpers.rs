@@ -47,6 +47,25 @@ pub fn parse_python_execution_args(arguments: &serde_json::Value) -> CodeExecuti
         }
     }
 
+    // Code as text: {"code": "print(1)"}, or the list itself written out as text: {"code": "[\"a = 1\", \"print(a)\"]"}.
+    // Small models do this often, and the code in it is good.
+    let text = [Some(arguments), arguments.get("code"), arguments.get("arguments"), arguments.pointer("/arguments/code")]
+        .into_iter()
+        .flatten()
+        .find_map(|v| v.as_str().filter(|s| !s.trim().is_empty()));
+    if let Some(text) = text {
+        if let Ok(inner) = serde_json::from_str::<serde_json::Value>(text) {
+            if inner.is_array() || inner.is_object() {
+                return parse_python_execution_args(&inner);
+            }
+        }
+        println!("[python_execution] Parsed code sent as text");
+        return CodeExecutionInput {
+            code: fix_python_indentation(&text.lines().map(str::to_string).collect::<Vec<_>>()),
+            context: None,
+        };
+    }
+
     // Try double-wrapped: {"arguments": {"code": [...]}} or {"code": {"code": [...]}}
     if let Some(inner) = arguments.get("arguments").or_else(|| arguments.get("code")) {
         if let Some(arr) = inner.as_array() {
@@ -479,6 +498,23 @@ pub fn reconstruct_sql_from_malformed_args(arguments: &serde_json::Value) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn code_sent_as_text_is_run_instead_of_being_called_empty() {
+        let want = vec!["total = sum(r[2] for r in rows1)".to_string(), "print(total)".to_string()];
+        let list = serde_json::to_string(&want).unwrap();
+        for args in [
+            serde_json::json!({"code": list}),
+            serde_json::json!({"code": list, "name": "python_execution"}),
+            serde_json::json!({"code": want.join("\n")}),
+            serde_json::json!({"arguments": {"code": list}}),
+            serde_json::json!(want.join("\n")),
+            serde_json::json!({"code": want}),
+        ] {
+            assert_eq!(parse_python_execution_args(&args).code, want, "{args}");
+        }
+        assert!(parse_python_execution_args(&serde_json::json!({"code": " "})).code.is_empty());
+    }
 
     #[test]
     fn test_fix_python_indentation_if_else() {

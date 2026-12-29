@@ -16,10 +16,8 @@ export const AttachedTablePills = ({
 }: AttachedTablePillsProps) => {
     if (tables.length === 0 && alwaysOnTables.length === 0) return null;
 
-    const truncateName = (name: string) => {
-        if (name.length <= 20) return name;
-        return name.slice(0, 17) + '...';
-    };
+    // The database and schema come first and are the same for every table in it. The full name is in the title.
+    const tableName = (name: string) => name.split('.').pop() || name;
 
     return (
         <div className="db-table-pill-bar flex flex-wrap gap-2 px-2 py-2 max-w-[900px] mx-auto">
@@ -31,7 +29,7 @@ export const AttachedTablePills = ({
                     title={`${table.tableFqName} (always-on)`}
                 >
                     <span>🔒</span>
-                    <span>{truncateName(table.tableFqName)}</span>
+                    <span className="max-w-[240px] truncate">{tableName(table.tableFqName)}</span>
                 </div>
             ))}
             {/* Removable tables */}
@@ -42,7 +40,7 @@ export const AttachedTablePills = ({
                     title={`${table.tableFqName} (${table.sourceName})`}
                 >
                     <span>🗄️</span>
-                    <span>{truncateName(table.tableFqName)}</span>
+                    <span className="max-w-[240px] truncate">{tableName(table.tableFqName)}</span>
                     <button
                         onClick={() => onRemove(table.tableFqName)}
                         className="w-4 h-4 flex items-center justify-center rounded-full hover:bg-amber-200 text-amber-600 hover:text-amber-900 transition-colors"

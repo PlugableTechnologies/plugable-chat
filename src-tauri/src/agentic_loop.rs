@@ -1741,8 +1741,12 @@ fn long_writing_request(prompt: &str) -> bool {
     PROSE.is_match(prompt) && LONG.is_match(prompt)
 }
 
-/// A previous unanswered request can restart the same expensive generation on
-/// the next turn. Omit it only from inference, preserving the user's transcript.
+/// What the model is told in place of an answer that was stopped or failed before a word was shown.
+const NO_ANSWER: &str = "(This answer was stopped before it was finished.)";
+
+/// A question left without an answer can restart the same long generation on the next turn, so say that it is over.
+/// Leaving the question out instead made the model forget it: "make it about a dog" had nothing to refer to. Only the
+/// model is told; the person's transcript is not changed.
 fn model_history(history: &[ChatMessage]) -> Vec<ChatMessage> {
     let mut input = Vec::with_capacity(history.len());
     let mut unanswered = false;
@@ -1750,7 +1754,9 @@ fn model_history(history: &[ChatMessage]) -> Vec<ChatMessage> {
         // XML tool results also travel under the user role.
         let question = msg.role == "user" && !msg.content.trim_start().starts_with("<tool_response");
         if unanswered && question {
-            input.pop();
+            input.push(ChatMessage {
+                role: "assistant".into(), content: NO_ANSWER.into(), system_prompt: None, tool_calls: None, tool_call_id: None,
+            });
         }
         input.push(msg.clone());
         unanswered = question;
@@ -1804,7 +1810,7 @@ mod tests {
     }
 
     #[test]
-    fn interrupted_reasoning_leaves_only_the_new_request_pending() {
+    fn a_question_whose_answer_was_stopped_is_remembered_but_not_pending() {
         let user = |text: &str| ChatMessage {
             role: "user".into(), content: text.into(), system_prompt: None,
             tool_calls: None, tool_call_id: None,
@@ -1815,18 +1821,18 @@ mod tests {
         saved.push(user("Reply with one word"));
         let input = model_history(&saved);
         assert_eq!(saved.len(), 2);
-        assert_eq!(input.len(), 1);
-        assert_eq!(input[0].content, saved[1].content);
-        assert_eq!(model_history(&input).len(), 1);
+        let texts = |m: &[ChatMessage]| m.iter().map(|m| format!("{}: {}", m.role, m.content)).collect::<Vec<_>>();
+        let expected = ["user: Write a long story".to_string(), format!("assistant: {NO_ANSWER}"), "user: Reply with one word".into()];
+        assert_eq!(texts(&input), expected);
+        assert_eq!(texts(&model_history(&input)), expected, "a second pass must add nothing");
         assert_eq!(saved[0].content, "Write a long story");
 
         let mut prior_answer = user("Earlier answer");
         prior_answer.role = "assistant".into();
         let prior = [user("Earlier question"), prior_answer, saved[0].clone(), saved[1].clone()];
         let recovered = model_history(&prior);
-        assert_eq!(recovered.len(), 3);
-        assert_eq!(recovered[1].content, "Earlier answer");
-        assert_eq!(recovered[2].content, "Reply with one word");
+        assert_eq!(texts(&recovered)[1], "assistant: Earlier answer");
+        assert_eq!(texts(&recovered)[2..], expected);
 
         let result = user("<tool_response error=\"true\">Interrupted</tool_response>");
         assert_eq!(model_history(&[result, user("Continue")]).len(), 2);

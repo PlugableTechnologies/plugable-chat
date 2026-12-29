@@ -9,7 +9,7 @@ test('native log checks reject prompts and structured chat requests without echo
 });
 
 const fixture = suite => journeys[suite].map(([question,reply],prompt_index) => ({
-    question, reply, prompt_index, model:'fixture', duration_ms:100, outcome:'ok', chat_id:suite === 'continuity' ? 'same' : String(prompt_index), tool_calls:[]
+    question, reply: reply ?? 'Any answer', prompt_index, model:'fixture', duration_ms:100, outcome:'ok', chat_id:suite === 'continuity' ? 'same' : String(prompt_index), tool_calls:[]
 }));
 test('a late answer between watchdog polls remains correct but fails the journey', () => {
     const rows = fixture('smoke');
@@ -25,7 +25,7 @@ test('a late answer between watchdog polls remains correct but fails the journey
 
 test('quality requires complete records, correct answers and no unexpected tools', () => {
     const rows = fixture('quality');
-    assert.equal(rows.length,50);
+    assert.equal(rows.length,58);
     assert.equal(evaluate('quality',rows).pass,true);
     assert.equal(evaluate('quality',rows.slice(1)).pass,false);
     rows[0].reply = rows[1].reply = 'incorrect';
@@ -35,6 +35,16 @@ test('quality requires complete records, correct answers and no unexpected tools
     const tools = fixture('quality');
     tools[2].tool_calls = [{tool:'unexpected'}];
     assert.equal(evaluate('quality',tools).pass,false);
+});
+test('ordinary questions, which the Mac thinks about first, must each get an answer', () => {
+    const open = journeys.quality.filter(([,expected]) => expected === null);
+    assert.ok(open.length >= 8);
+    for (const [question] of open) assert.doesNotMatch(question, /\b(only|just|one word|digits|no explanation|no spaces)\b/i);
+    const rows = fixture('quality');
+    for (const change of [{outcome:'engine_error'}, {reply:''}]) {
+        const failed = rows.map((r,i) => i === rows.length - 1 ? {...r,...change} : r);
+        assert.equal(evaluate('quality',failed).pass,false);
+    }
 });
 test('continuity requires the same chat and successful outcomes', () => {
     const rows = fixture('continuity');

@@ -188,9 +188,9 @@ test('HISTORY-01 restore from Trash and undo without deleting the original', asy
 });
 
 test('FILE-02 dropped spreadsheet requires review and a restored draft does not reread it silently', async ({page}) => {
-    const path = '/fixtures/orders.csv';
+    const path = '/fixtures/quarterly-orders.csv';
     await openApp(page, {responses:{parse_tabular_headers:{
-        file_name:'orders.csv', file_path:path, headers:['amount'], row_count:2
+        file_name:'quarterly-orders.csv', file_path:path, headers:['amount'], row_count:2
     }}});
     await page.getByLabel('Message', {exact:true}).fill('Total the orders');
     await emit(page, 'tauri://drag-drop', {paths:[path]});
@@ -198,12 +198,13 @@ test('FILE-02 dropped spreadsheet requires review and a restored draft does not 
     expect(await callsTo(page,'parse_tabular_headers')).toHaveLength(0);
     await button(page,'Review and attach files').click();
     await expect(page.locator('.tabular-file-pill')).toContainText('2 rows');
+    await expect(page.locator('.tabular-file-pill')).toContainText('quarterly-orders.csv');
     await page.reload();
     await expect(page.getByText(path)).toBeVisible();
     await expect(page.getByLabel('Message',{exact:true})).toHaveValue('Total the orders');
     expect(await callsTo(page,'parse_tabular_headers')).toHaveLength(0);
     await button(page,'Review and attach files').click();
-    await page.getByTitle('Remove orders.csv').click();
+    await page.getByTitle('Remove quarterly-orders.csv').click();
     await page.reload();
     await expect(button(page,'Review and attach files')).toHaveCount(0);
 });
@@ -218,6 +219,29 @@ test('FILE-01 an attached document shows its name, is counted, and Clear removes
     await expect(button(page,'Attach files')).toContainText('1');
     await button(page,'Clear').click();
     await expect(page.locator('.rag-file-pill')).toHaveCount(0);
+});
+
+test('FILE-01 a file chosen in Settings is read in every chat, and not after it is removed', async ({page}) => {
+    await openApp(page, {responses:{
+        'plugin:dialog|open':['/fixtures/a/handbook.docx'],
+        process_rag_documents:{total_chunks:1,files_processed:1,cache_hits:0,file_errors:[]},
+        search_rag_context:[{source_file:'/fixtures/a/handbook.docx',id:'p',chunk_index:0,content:'Meet at the blue shed.',score:0.9}],
+        remove_rag_file:{chunks_removed:1,remaining_chunks:0}
+    }});
+    await page.locator('.sidebar-settings-button').click();
+    await button(page,'Files').click();
+    await button(page,'Add Files').click();
+    await expect(page.getByText('1 path set to always-on')).toBeVisible();
+    await button(page,'Close settings').click();
+    await page.getByTestId('chat-input-textarea').fill('Where do new volunteers meet?');
+    await page.getByTestId('chat-send-button').click();
+    await expect.poll(async () => JSON.stringify(await callsTo(page,'chat'))).toContain('Meet at the blue shed.');
+    expect(JSON.stringify(await callsTo(page,'process_rag_documents'))).toContain('handbook.docx');
+    await page.locator('.sidebar-settings-button').click();
+    await button(page,'Files').click();
+    await page.getByTitle('Remove from always-on').click();
+    await expect(page.getByText('No always-on files configured')).toBeVisible();
+    expect(await callsTo(page,'remove_rag_file')).toHaveLength(1);
 });
 
 test('FILE-01 inspect retrieved passages and catch mismatched scalar answers', async ({page}) => {

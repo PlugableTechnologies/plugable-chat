@@ -90,7 +90,7 @@ export const DatabaseAttachmentModal = ({
                         <Database className="text-amber-500" size={20} />
                         <h2 className="text-lg font-semibold text-gray-900">Attach Database Tables</h2>
                     </div>
-                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+                    <button onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-600">
                         <X size={20} />
                     </button>
                 </div>

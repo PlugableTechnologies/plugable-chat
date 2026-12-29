@@ -15,12 +15,6 @@ export const TabularFilePills = ({
 }: TabularFilePillsProps) => {
     if (files.length === 0) return null;
 
-    // Truncate filename to first 15 chars
-    const truncateFilename = (filename: string) => {
-        if (filename.length <= 15) return filename;
-        return filename.slice(0, 12) + '...';
-    };
-
     // Format row count for display
     const formatRowCount = (count: number) => {
         if (count >= 1000000) return `${(count / 1000000).toFixed(1)}M`;
@@ -37,7 +31,7 @@ export const TabularFilePills = ({
                     title={`${file.fileName} - ${file.rowCount} rows, ${file.headers.length} columns (headers${file.variableIndex}/rows${file.variableIndex})`}
                 >
                     <span>📊</span>
-                    <span>{truncateFilename(file.fileName)}</span>
+                    <span className="max-w-[240px] truncate">{file.fileName}</span>
                     <span className="text-purple-500">
                         ({formatRowCount(file.rowCount)} rows)
                     </span>

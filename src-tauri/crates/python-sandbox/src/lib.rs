@@ -47,6 +47,21 @@ fn format_python_exception(exc: &PyRef<PyBaseException>, vm: &VirtualMachine) ->
     }
 }
 
+/// `import` lines for allowed modules the code uses as `module.name`. Small models often forget them, and the shorter
+/// second try that followed left out half of the answer.
+fn missing_imports(code: &str) -> String {
+    let used = |module: &str| {
+        code.match_indices(&format!("{module}.")).any(|(at, _)| {
+            !code[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.')
+        })
+    };
+    sandbox::ALLOWED_MODULES
+        .iter()
+        .filter(|m| !m.starts_with('_') && used(m))
+        .map(|m| format!("import {m}\n"))
+        .collect()
+}
+
 /// Execute Python code in the sandbox
 ///
 /// This is the main entry point for code execution.
@@ -131,6 +146,11 @@ pub fn execute(request: &ExecutionRequest) -> ExecutionResult {
 
         // Join code lines and compile user code
         let code_str = request.code.join("\n");
+
+        // Runs apart from the user's code, so its line numbers stay right and its own names win.
+        if let Ok(imports) = vm.compile(&missing_imports(&code_str), Mode::Exec, "<imports>".to_string()) {
+            let _ = vm.run_code_obj(imports, scope.clone());
+        }
 
         let user_code = match vm.compile(&code_str, Mode::Exec, "<code_execution>".to_string()) {
             Ok(code) => code,
@@ -307,6 +327,21 @@ mod tests {
             tool_modules: vec![],
         };
         execute(&request)
+    }
+
+    #[test]
+    fn jsons_words_work_in_python() {
+        let r = exec_code(&["rows = [(1.5,), (None,), (2.0,)]", "print(sum(r[0] for r in rows if r[0] is not null), true, false)"]);
+        assert_eq!(r.stdout.trim(), "3.5 True False", "{}", r.stderr);
+    }
+
+    #[test]
+    fn a_module_used_without_its_import_works() {
+        let r = exec_code(&["c = collections.defaultdict(int)", "c['North'] += 444", "print(dict(c), math.floor(2.5))"]);
+        assert_eq!(r.stdout.trim(), "{'North': 444} 2", "{}", r.stderr);
+        // A name the code defines itself is left alone, and a module that is not allowed still fails.
+        assert_eq!(exec_code(&["copy = 'x'", "print(copy.upper())"]).stdout.trim(), "X");
+        assert!(matches!(exec_code(&["print(os.getcwd())"]).status, ExecutionStatus::Error(_)));
     }
 
     /// Helper to execute code with context

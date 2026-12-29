@@ -81,7 +81,7 @@ do {
     try send(["error":"Unable to open the local Qwen model. Check the MLX files."])
     exit(1)
 }
-while let line = readLine() {
+requests: while let line = readLine() {
     do {
         let request = try JSONDecoder().decode(Request.self, from: Data(line.utf8))
         // Keep short follow-ups and structured calls on the direct decoding path.
@@ -96,36 +96,50 @@ while let line = readLine() {
             messages[0]["content", default: ""] += " When the user supplies a mapping, apply it. Example: if the input is red and the rule is return stop for red and go for green, answer stop. Preserve entire fields in extraction tasks."
         }
         try send(["phase": "prepare"])
-        let input = try await container.prepare(input: UserInput(
-            messages: messages,
-            tools: request.tools?.map { $0.mapValues { $0.schemaValue } },
-            additionalContext: ["enable_thinking": !direct]))
-        guard input.text.tokens.size <= 16384 else {
-            try send(["error":"Context too long. Start a new chat or select fewer sources."])
-            continue
-        }
-        let parameters = GenerateParameters(
-            maxTokens: 4096,
-            temperature: direct ? 0 : 0.6,
-            topP: direct ? 1 : 0.95,
-            topK: direct ? 0 : 20,
-            // Smaller forwards reduce peak temporary allocations on a busy Metal device.
-            prefill: .init(stepSize: 256))
-        try send(["phase": "prefill"])
-        let stream = try await container.generate(input: input, parameters: parameters)
-        try send(["phase": "decode"])
+        // Without a limit, about 3 in 10 short vague questions were thought about until the tokens ran out, and the
+        // person saw an error in place of an answer. Closing the thinking early was not enough: the model went on
+        // thinking in its answer. Nothing has been shown while it thinks, so at the limit ask again without thinking.
+        let thinkingLimit = 2048
         var complete = false
-        for await event in stream {
-            switch event {
-            case .chunk(let text): try send(["token": text])
-            case .info(let info):
-                complete = info.stopReason != .length
-            case .toolCall(let call):
-                let json = try JSONEncoder().encode(request.normalized(call.function))
-                try send(["token":"<tool_call>" + String(decoding: json, as: UTF8.self) + "</tool_call>"])
-            case .rejectedToolCall: throw CocoaError(.coderInvalidValue)
-            default: break
+        attempts: for direct in direct ? [true] : [false, true] {
+            let input = try await container.prepare(input: UserInput(
+                messages: messages,
+                tools: request.tools?.map { $0.mapValues { $0.schemaValue } },
+                additionalContext: ["enable_thinking": !direct]))
+            guard input.text.tokens.size <= 16384 else {
+                try send(["error":"Context too long. Start a new chat or select fewer sources."])
+                continue requests
             }
+            let parameters = GenerateParameters(
+                maxTokens: 4096,
+                temperature: direct ? 0 : 0.6,
+                topP: direct ? 1 : 0.95,
+                topK: direct ? 0 : 20,
+                // Smaller forwards reduce peak temporary allocations on a busy Metal device.
+                prefill: .init(stepSize: 256))
+            try send(["phase": "prefill"])
+            let stream = try await container.generate(input: input, parameters: parameters)
+            try send(["phase": "decode"])
+            var thinking = 0, shown = false
+            for await event in stream {
+                switch event {
+                case .chunk(let text):
+                    shown = true
+                    try send(["token": text])
+                case .reasoning:
+                    thinking += 1
+                    if thinking >= thinkingLimit && !shown { continue attempts }
+                case .info(let info):
+                    complete = info.stopReason != .length
+                case .toolCall(let call):
+                    shown = true
+                    let json = try JSONEncoder().encode(request.normalized(call.function))
+                    try send(["token":"<tool_call>" + String(decoding: json, as: UTF8.self) + "</tool_call>"])
+                case .rejectedToolCall: throw CocoaError(.coderInvalidValue)
+                default: break
+                }
+            }
+            break
         }
         try send(complete ? ["done":"true"] : ["error":"Generation stopped before completion. Try a shorter question."])
     } catch {

@@ -228,10 +228,13 @@ fn merge_upsert(
     pinned: Option<bool>,
     model: Option<String>,
 ) -> ChatRow {
-    let (old_pinned, old_model, old_vector) = match existing {
-        Some(e) => (e.pinned, e.model, Some(e.vector)),
-        None => (false, None, None),
+    let (old_title, old_pinned, old_model, old_vector) = match existing {
+        Some(e) => (e.title, e.pinned, e.model, Some(e.vector)),
+        None => (String::new(), false, None, None),
     };
+    // A follow-up question arrives without a title, so its own words stand in for one. A chat that has a name keeps
+    // it: only a rename, which does not come through here, may change it.
+    let title = if old_title.trim().is_empty() { title } else { old_title };
     let vector = embedding_vector
         .filter(|v| v.len() == CHAT_VECTOR_DIM)
         .or_else(|| old_vector.filter(|v| v.len() == CHAT_VECTOR_DIM))
@@ -866,7 +869,15 @@ mod tests {
         assert!(merged.pinned);
         assert_eq!(merged.model.as_deref(), Some("m1"));
         assert_eq!(merged.vector, stored.vector);
-        assert_eq!(merged.title, "T2");
+    }
+
+    #[test]
+    fn a_follow_up_question_does_not_rename_its_chat() {
+        let mut stored = row("c1", "[1]");
+        stored.title = "Name the person typed".into();
+        let save = |old| merge_upsert(old, "c1".into(), "How many are left?".into(), "C".into(), "[1,2]".into(), None, None, None).title;
+        assert_eq!(save(Some(stored)), "Name the person typed");
+        assert_eq!(save(None), "How many are left?");
     }
 
     #[test]

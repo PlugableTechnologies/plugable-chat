@@ -565,6 +565,9 @@
      "pause": 10
     },
     {
+     "show": "Edit in new chat"
+    },
+    {
      "shot": "direct-tool"
     }
    ]

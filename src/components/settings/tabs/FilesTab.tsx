@@ -1,6 +1,8 @@
 import { Plus, Trash2, HardDrive } from 'lucide-react';
 import { useSettingsStore } from '../../../store/settings-store';
+import { useChatStore } from '../../../store/chat-store';
 import { invoke } from '../../../lib/api';
+import { pickDocuments, pickFolder } from '../../../lib/pick-paths';
 
 export function FilesTab() {
     const { settings, addAlwaysOnRagPath, removeAlwaysOnRagPath } = useSettingsStore();
@@ -8,8 +10,7 @@ export function FilesTab() {
 
     const handleAddFiles = async () => {
         try {
-            const paths = await invoke<string[]>('select_files');
-            for (const path of paths) {
+            for (const path of await pickDocuments()) {
                 if (!alwaysOnPaths.includes(path)) {
                     await addAlwaysOnRagPath(path);
                 }
@@ -21,12 +22,20 @@ export function FilesTab() {
 
     const handleAddFolder = async () => {
         try {
-            const path = await invoke<string | null>('select_folder');
+            const path = await pickFolder();
             if (path && !alwaysOnPaths.includes(path)) {
                 await addAlwaysOnRagPath(path);
             }
         } catch (e: any) {
             console.error('[FilesTab] Failed to select folder:', e);
+        }
+    };
+
+    const handleRemove = async (path: string) => {
+        await removeAlwaysOnRagPath(path);
+        // The open chat may have read it already. Keep it only if it is also attached to that chat.
+        if (!useChatStore.getState().ragIndexedFiles.includes(path)) {
+            await invoke('remove_rag_file', { sourceFile: path }).catch((e) => console.error('[FilesTab] Failed to stop using file:', e));
         }
     };
 
@@ -80,7 +89,7 @@ export function FilesTab() {
                                 </div>
                             </div>
                             <button
-                                onClick={() => removeAlwaysOnRagPath(path)}
+                                onClick={() => handleRemove(path)}
                                 className="ml-4 p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
                                 title="Remove from always-on"
                             >

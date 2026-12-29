@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, FolderOpen, Loader2, RefreshCw, Save, Wifi, XCircle } from 'lucide-react';
 import { invoke } from '../../lib/api';
+import { pickFolder } from '../../lib/pick-paths';
 import { useChatStore } from '../../store/chat-store';
 import {
     EMPTY_NETWORK_FORM,
@@ -81,10 +82,10 @@ export function NetworkSettingsPanel() {
 
     const onChooseModelFolder = async () => {
         try {
-            const path = await invoke<string | null>('select_folder');
+            const path = await pickFolder();
             if (path) update({ offlineModelFolder: path });
         } catch (e) {
-            console.error('[NetworkSettingsPanel] select_folder failed', e);
+            console.error('[NetworkSettingsPanel] choosing a folder failed', e);
         }
     };
 

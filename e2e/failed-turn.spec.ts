@@ -82,3 +82,18 @@ test('Retry belongs to the question that failed and goes once another question i
     await expect.poll(async () => (await callsTo(page, 'chat')).length).toBe(2);
     await expect(page.locator('.chat-notice-retry')).toHaveCount(0);
 });
+
+test('Stop tells the app to stop and clears the waiting bar', async ({ page }) => {
+    await openApp(page);
+    await emit(page, 'model-state-changed', { state: 'ready', model_id: 'qwen3.5-4b' });
+    await page.getByTestId('chat-input-textarea').fill('Write a story about a lighthouse');
+    await page.getByTestId('chat-send-button').click();
+    await expect.poll(async () => (await callsTo(page, 'chat')).length).toBe(1);
+    await emit(page, 'chat-progress', { message: 'Generating response...' });
+    await page.getByRole('button', { name: 'Stop generation' }).click();
+    await expect.poll(async () => (await callsTo(page, 'cancel_generation')).length).toBe(1);
+    // A number kept by the screen never matched the app's, so every Stop was ignored. No number may come back.
+    expect((await callsTo(page, 'cancel_generation'))[0].args ?? {}).toEqual({});
+    await expect(page.getByRole('button', { name: 'Stop generation' })).toHaveCount(0);
+    await expect(page.getByText(/Generating response|Waiting for model/)).toHaveCount(0);
+});

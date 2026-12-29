@@ -22,6 +22,12 @@ const continuity = [
     ['Where is this project located? Just the city.', 'Denver'],
 ];
 
+// Ordinary questions: no "only", "one word" or "digits", which the Mac engine answers without thinking first. Some have
+// no answer to give. Any reply passes; an error or an empty reply does not.
+const openQuestions = ['Where do new volunteers meet?', 'What time does the shop close?', 'Who won the club race?',
+    'Which files did the last meeting mention?', 'What should I pack for a rainy weekend?', 'Why do cats purr?',
+    'How do I keep a houseplant alive?', 'Where is the spare key kept?'].map(question => [question, null]);
+
 const store = JSON.parse(readFileSync(process.env.PLUGABLE_JOURNEY_STORE
     ? join(process.env.PLUGABLE_JOURNEY_STORE,'store-questions.json') : new URL('../../infra/aws-gpu/store-questions.json', import.meta.url),'utf8'));
 const normalize = text => text.toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1');
@@ -72,6 +78,7 @@ export const journeys = {
             ['Invoice amount is ' + (200+10*i) + ' dollars. Give only the 10 percent discount in dollars as digits.', String(20+i)],
             ['The ticket is ' + (i%2 ? 'resolved' : 'pending') + '. Return done for resolved and open for pending. One word.', i%2 ? 'done' : 'open']
         ]).flat(),
+        ...openQuestions,
     ],
 };
 
@@ -88,7 +95,7 @@ export function evaluate(suite, records) {
             : calls.length === 0);
         const valid = entry?.outcome === 'ok' && entry.question === question && entry.prompt_index === index &&
             !!entry.chat_id && !!entry.model && verified && !!reply;
-        const correct = valid && (suite === 'Store' ? includesExpected(reply,expected) : reply === expected.toLowerCase());
+        const correct = valid && (suite === 'Store' ? includesExpected(reply,expected) : expected === null || reply === expected.toLowerCase());
         // A reply can arrive after the deadline but before the next watchdog poll.
         const durationMs = entry?.duration_ms;
         const onTime = Number.isSafeInteger(durationMs) && durationMs >= 0 && durationMs <= turnLimitMs;

@@ -451,7 +451,8 @@ export function ChatArea() {
 
             // Check if we have RAG context to search (files are indexed immediately on attach)
             let messageToSend = text;
-            const hasRagContext = storeState.ragIndexedFiles.length > 0;
+            const alwaysOnPaths = storeState.alwaysOnRagPaths;
+            const hasRagContext = storeState.ragIndexedFiles.length > 0 || alwaysOnPaths.length > 0;
 
             if (hasRagContext) {
                 console.log('[ChatArea] Searching RAG context with', storeState.ragIndexedFiles.length, 'indexed files');
@@ -459,6 +460,10 @@ export function ChatArea() {
                 // Show RAG indicator
                 setIsRagProcessing(true);
                 setRagStartTime(Date.now());
+                if (alwaysOnPaths.length > 0) {
+                    setRagStage('indexing');
+                    await storeState.indexAlwaysOnFiles(alwaysOnPaths);
+                }
                 setRagStage('searching');
 
                 const allChunks = await searchRagContext(trimmedText, 10);

@@ -21,6 +21,32 @@ public static class Win {
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int t, bool repaint);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out R r, int size);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
+  delegate bool Each(IntPtr h, IntPtr p);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr p);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr h, IntPtr after, string cls, string title);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern bool SHObjectProperties(IntPtr h, uint type, string name, string page);
+  // The dialog box a process has open. UI Automation cannot be relied on here: Windows may report the dialog as the
+  // app's main window, and its boxes and buttons as plain panes.
+  public static IntPtr Dialog(uint pid) {
+    IntPtr hit = IntPtr.Zero;
+    EnumWindows((h, p) => { uint o; GetWindowThreadProcessId(h, out o); var c = new System.Text.StringBuilder(64); GetClassName(h, c, 64);
+      if (o == pid && c.ToString() == "#32770" && IsWindowVisible(h)) { hit = h; return false; } return true; }, IntPtr.Zero);
+    return hit;
+  }
+  // The Windows file dialog: put the path in "File name" (1148), then press Open (1).
+  public static bool ChooseFile(IntPtr d, string path) {
+    IntPtr box = GetDlgItem(d, 1148), open = GetDlgItem(d, 1);
+    foreach (var c in new[] { "ComboBox", "Edit" }) { var inner = FindWindowEx(box, IntPtr.Zero, c, null); if (inner != IntPtr.Zero) box = inner; }
+    if (box == IntPtr.Zero || open == IntPtr.Zero) return false;
+    SendMessage(box, 0x000C, IntPtr.Zero, path);      // WM_SETTEXT
+    return PostMessage(open, 0x00F5, IntPtr.Zero, IntPtr.Zero);  // BM_CLICK
+  }
   // The visible frame, without the invisible resize border Windows adds round a window.
   public static Rectangle Frame(IntPtr h) { R r; if (DwmGetWindowAttribute(h, 9, out r, 16) != 0) GetWindowRect(h, out r); return Rectangle.FromLTRB(r.L, r.T, r.Rt, r.B); }
   public static void Shoot(IntPtr h, string path) {
@@ -78,20 +104,18 @@ function Press-Named($n) {
     }
     throw "cannot press $($n.Current.Name)"
 }
-# The Windows file dialog: type the path in "File name" (id 1148), then press Open (id 1).
+function Wait-Dialog([int]$Id, [string]$Problem) {
+    $end = (Get-Date).AddSeconds(30)
+    do { Start-Sleep -Milliseconds 500; $d = [Win]::Dialog($Id) } while ($d -eq [IntPtr]::Zero -and (Get-Date) -lt $end)
+    if ($d -eq [IntPtr]::Zero) { throw $Problem }
+    Start-Sleep 1; return $d   # it is on screen before its boxes are ready
+}
 function Choose-File([string]$Path) {
-    $isDialog = [System.Windows.Automation.PropertyCondition]::new($A::ClassNameProperty, "#32770")
-    $end = (Get-Date).AddSeconds(20)
-    do { Start-Sleep -Milliseconds 400; $d = (Get-Root).FindFirst($Down, $isDialog) } while (-not $d -and (Get-Date) -lt $end)
-    if (-not $d) { throw "the file dialog never opened" }
-    $byId = { param($id, $type) [System.Windows.Automation.AndCondition]::new(
-        [System.Windows.Automation.PropertyCondition]::new($A::AutomationIdProperty, $id),
-        [System.Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, $type)) }
-    $box = $d.FindFirst($Down, (& $byId "1148" $T::Edit)); $open = $d.FindFirst($Down, (& $byId "1" $T::Button))
-    if (-not $open) { $open = $d.FindFirst($Down, (& $byId "1" $T::SplitButton)) }
-    if (-not $box -or -not $open) { throw "the file dialog has no name box or Open button" }
-    (Get-Pattern $box ([System.Windows.Automation.ValuePattern])).SetValue($Path); Start-Sleep -Milliseconds 300
-    (Get-Pattern $open ([System.Windows.Automation.InvokePattern])).Invoke(); Start-Sleep 1
+    $d = Wait-Dialog $script:app.Id "the file dialog never opened"
+    if (-not [Win]::ChooseFile($d, $Path)) { throw "the file dialog has no name box or Open button" }
+    $end = (Get-Date).AddSeconds(15)
+    while ([Win]::Dialog($script:app.Id) -ne [IntPtr]::Zero) { if ((Get-Date) -gt $end) { throw "the file dialog did not accept $Path" }; Start-Sleep -Milliseconds 300 }
+    Start-Sleep 1
 }
 function Quote([string]$s) { if ($s -notmatch '[\s"]') { return $s }; return '"' + ($s -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' }
 
@@ -156,22 +180,14 @@ foreach ($s in $list.sessions) {
     }
 }
 if ($Signed -and (-not $pick.Count -or "signature" -in $pick)) {
-    # The Properties window belongs to this process, so it is found by its title rather than through the app.
+    # The Properties window belongs to this process, opened straight at its Digital Signatures tab.
     try {
-        $item = (New-Object -ComObject Shell.Application).Namespace((Split-Path $Signed)).ParseName((Split-Path $Signed -Leaf))
-        $item.InvokeVerb("Properties")
-        $end = (Get-Date).AddSeconds(30); $tab = $null
-        $isTab = [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, "Digital Signatures")
-        do { Start-Sleep -Milliseconds 500
-            $d = $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) |
-                Where-Object { $_.Current.ClassName -eq "#32770" -and $_.Current.Name -like "*Properties" } | Select-Object -First 1
-            if ($d) { $tab = $d.FindFirst($Down, $isTab) }
-        } while (-not $tab -and (Get-Date) -lt $end)
-        if (-not $tab) { throw "the Digital Signatures tab never appeared" }
-        (Get-Pattern $tab ([System.Windows.Automation.SelectionItemPattern])).Select(); Start-Sleep 2
-        $signer = $d.FindAll($Down, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like "LEANCODE*" } | Select-Object -First 1
-        if (-not $signer) { throw "the signer is not LEANCODE" }
-        [Win]::Shoot([IntPtr]$d.Current.NativeWindowHandle, (Join-Path $Out "win-signature.png"))
+        $subject = (Get-AuthenticodeSignature $Signed).SignerCertificate.Subject
+        if ($subject -notlike "*LEANCODE*") { throw "the signer is not LEANCODE: $subject" }
+        if (-not [Win]::SHObjectProperties([IntPtr]::Zero, 2, $Signed, "Digital Signatures")) { throw "Windows would not open Properties" }
+        $d = Wait-Dialog $PID "the Properties window never appeared"
+        Start-Sleep 3
+        [Win]::Shoot($d, (Join-Path $Out "win-signature.png"))
         [IO.File]::WriteAllText((Join-Path $Out "win-signature.json"), '{"id":"win-signature","platform":"windows","marks":[]}')
         Write-Output "took win-signature"
     } catch { $bad += "signature"; Write-Output "FAILED signature: $($_.Exception.Message)" }

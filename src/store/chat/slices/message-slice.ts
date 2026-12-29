@@ -7,7 +7,6 @@ export interface MessageSlice {
     appendChatMessage: (msg: Message) => void;
     chatInputValue: string;
     setChatInputValue: (s: string) => void;
-    chatGenerationCounter: number;
 }
 
 export const createMessageSlice: StateCreator<
@@ -24,5 +23,4 @@ export const createMessageSlice: StateCreator<
         writeDraft((state as MessageSlice & { currentChatId: string | null }).currentChatId, chatInputValue);
         return { chatInputValue };
     }),
-    chatGenerationCounter: 0,
 });

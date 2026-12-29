@@ -12,21 +12,6 @@ use tokio::sync::oneshot;
 // are no longer used in this file. The imports remain for search_rag_context which still
 // uses FoundryMsg::GetEmbedding for CPU embeddings.
 
-/// Select files for RAG indexing (placeholder - frontend uses dialog plugin)
-#[tauri::command]
-pub async fn select_files() -> Result<Vec<String>, String> {
-    // Note: File selection is handled directly by the frontend using the dialog plugin
-    // This command is kept for potential future use
-    Ok(Vec::new())
-}
-
-/// Select a folder for RAG indexing (placeholder - frontend uses dialog plugin)
-#[tauri::command]
-pub async fn select_folder() -> Result<Option<String>, String> {
-    // Similar to select_files - frontend will use dialog plugin directly
-    Ok(None)
-}
-
 /// Process documents and add them to the RAG index
 ///
 /// NOTE: GPU EMBEDDING DISABLED - Always uses CPU embedding model.

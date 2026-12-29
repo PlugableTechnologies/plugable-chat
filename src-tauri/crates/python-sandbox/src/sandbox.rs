@@ -905,6 +905,9 @@ def _restricted_import(name, globals=None, locals=None, fromlist=(), level=0):
 
 builtins.__import__ = _restricted_import
 
+# A model that sends code inside JSON often writes JSON's words in it, such as "if x is not null".
+builtins.null, builtins.true, builtins.false = None, True, False
+
 # Clean up setup variables (but NOT _sandbox_allowed_modules - it's needed by the closure)
 del _blocked, _name
 "##;
