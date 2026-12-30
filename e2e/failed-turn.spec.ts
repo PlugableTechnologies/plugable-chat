@@ -96,4 +96,7 @@ test('Stop tells the app to stop and clears the waiting bar', async ({ page }) =
     expect((await callsTo(page, 'cancel_generation'))[0].args ?? {}).toEqual({});
     await expect(page.getByRole('button', { name: 'Stop generation' })).toHaveCount(0);
     await expect(page.getByText(/Generating response|Waiting for model/)).toHaveCount(0);
+    // A blank space under the question looked like a fault (Stop, and Reject on a tool).
+    await emit(page, 'chat-finished', null);
+    await expect(page.getByText(/^No answer: this was stopped/)).toBeVisible();
 });

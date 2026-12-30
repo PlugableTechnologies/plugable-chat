@@ -1,128 +1,226 @@
 # Plugable Chat user guide
 
-This guide covers installing the app and asking questions about the built-in sample database. It uses only the app's windows and
-buttons. Steps are marked **Tested** when they were checked on a real Windows machine with an NVIDIA A10G graphics card, and
-**Not yet tested** when the steps come from the app's design and have not been checked on a real machine.
+Plugable Chat answers questions with an AI model that runs on your own computer. You can ask it general questions, or let it look things up in your files, a database, or a connected service.
 
-Plugable Chat runs the AI model on your own computer. A connected service can receive questions, file contents or other data included in a tool request. Check the destination before sending or approving a request.
-(An internet connection is needed the first time to download the model and graphics components.)
+**Your data stays on your computer unless you connect something that sends it elsewhere.** A connected service can receive your question and any data included in the request, so check where a request is going before you approve it.
 
-## 1. Install on Windows
+**In a hurry?** Install the app (section 1), wait for the first start to finish (section 2), then try the sample store (section 5). Plan for about 20 minutes, most of it downloading.
 
-**Tested.**
+## What you need
 
-1. Download `plugable-chat_<version>_x64-setup.exe` from the [Releases page](https://github.com/PlugableTechnologies/plugable-chat/releases).
-   Your IT department may prefer the `.msi` file; it installs the same app.
-2. Right-click the file, choose **Properties**, open the **Digital Signatures** tab, and check that the signer is **LEANCODE, INC.**
-3. Double-click the file. Approve the Windows administrator prompt. If Windows says "Windows protected your PC", click
-   **More info**, check that the publisher is LEANCODE, INC., then click **Run anyway**.
-4. When it finishes, open **Start** and choose **plugable-chat**.
+| | Windows | Mac |
+|---|---|---|
+| Computer | Windows 11, or Windows 10 (64-bit) | Apple Silicon (M1 or newer), macOS 26 or later |
+| Graphics | NVIDIA RTX 30-series or newer for full speed. Without one, the app can use the processor, which is much slower | Built in |
+| Free disk space | About 6 GB | About 4 GB |
+| Internet | Needed for the first start, and for services you connect | Same |
 
-To update, run the newer installer; it replaces the old version. To remove the app, open
-**Settings > Apps > Installed apps**, find **plugable-chat**, and choose **Uninstall**.
+## 1. Install the app
+
+### Windows
+
+1. Open the [Releases page](https://github.com/PlugableTechnologies/plugable-chat/releases) and download the file ending in `_x64-setup.exe`. If your IT department installs software for you, give them the `.msi` file instead.
+2. Right-click the downloaded file and choose **Properties**, then **Digital Signatures**. The signer should be **LEANCODE, INC.** Do not run a file with any other signer.
+3. Double-click the file and approve the Windows administrator prompt.
+4. Open **Start** and choose **plugable-chat**.
+
+![The Digital Signatures tab shows who signed the installer. Check the name before you run it.](images/guide/win-signature.png)
+
+If Windows says "Windows protected your PC", choose **More info**, check that the publisher is LEANCODE, INC., then choose **Run anyway**.
+
+### Mac
+
+1. Download the file ending in `_aarch64.dmg` from the [Releases page](https://github.com/PlugableTechnologies/plugable-chat/releases).
+2. Open it and drag **plugable-chat** onto the **Applications** folder.
+3. Open **plugable-chat** from Applications.
+
+![Drag the app onto the Applications folder.](images/guide/mac-install.png)
+
+### Updating and removing
+
+Install a newer version over the old one. Your chats, databases and connections are kept.
+
+To remove the app on Windows, open **Settings > Apps > Installed apps**, find **plugable-chat** and choose **Uninstall**. On a Mac, drag it from Applications to the Trash.
 
 ## 2. The first start takes a few minutes
 
-**Tested** (timing).
+The first time it opens, the app downloads an AI model, and on Windows the parts that let the model use your graphics card. **Leave the app open.** A row at the top shows what is downloading and how far it has got.
 
-The first time the app starts, it prepares your graphics card and loads the AI model. On a clean test machine the app was ready
-about 2.5 minutes after the first start; on some computers it takes longer, up to about 6 minutes. Downloads of about 1.5 GB
-(graphics components) and 2.5 to 4 GB (the model) are part of that, and their time depends on your internet speed.
+![First start. 1: what is downloading. 2: the model being prepared. You can already type a question or connect data.](images/guide/first-start.png)
 
-- A progress bar appears at the bottom of the window. Leave the app open until the **Model** box at the top shows a model name with a
-  check mark and the chat box says **Ask anything**.
-- Later starts are much faster because everything is already on your computer.
-- If a message offers **Use the CPU version (slower)**, you can choose it to run without the graphics card. **Not yet tested.**
-- A **Cancel** button appears next to the graphics-component download. **Not yet tested.**
+You are ready when the **Model** box shows a model name with a check mark and the message box says **Ask anything**.
 
-## 3. Choose a model
+![Ready to use. 1: the model. 2: where you type. 3: start a new chat. 4: connect data and tools. 5: Settings.](images/guide/home.png)
 
-**Tested** for the two models listed. The app starts with **qwen3.5-4b**, which answered all seven questions about the previous sample
-database correctly. **Phi-4-mini** is a lighter alternative that answered six of the seven correctly (the seventh was not checked).
+Later starts are quicker because nothing needs downloading. On Windows, a start can still take several minutes on a slow disk while the graphics files are checked.
 
-- The **Model** box at the top of the window shows the model in use. The green **Tools** label means this model can use tools, which
-  it needs in order to look things up in a database.
-- To see all models, click **Settings** (bottom of the left panel), then the **Models** tab. Each model shows its size and a status:
-  **Not Downloaded**, **Downloaded**, or **Loaded**. Use **Download** to fetch one and **Remove from Cache** to free the space.
-  **Not yet tested.**
-- A model marked **May not run here** will not work with your graphics card.
+## 3. Ask a question
 
-## 4. Ask a question
+1. Click the message box, type your question and press **Enter**, or click the round button at the right.
+2. The answer appears as it is written. To stop it, click the red square.
+3. Click **New Chat** for a new subject. The app remembers earlier messages in the same chat, so a fresh chat keeps answers focused.
 
-1. Click the box that says **Ask anything**, type your question, and send it with the round button at the lower right.
-2. Your answer appears as it is written. Click **New Chat** (top of the left panel) to start a different conversation.
-3. Earlier conversations are listed in the left panel. Click one to reopen it. **Not yet tested:** renaming, pinning and
-   deleting conversations from the **...** menu next to each one, and searching them.
+![A question and its answer. 1: copy the text. 2: ask again. 3: change your question and try it in a new chat.](images/guide/answer.png)
 
-## 4a. Connect a source
+**Check anything important.** AI models can be wrong and still sound certain. When an answer comes from your data, check the table shown with it (section 5).
 
-**Preview features under test.** You can draft a question during setup. Wait for the model to be ready before sending it.
+## 4. Use your own files
 
-- Choose **Analyze a file** to browse your computer. Use **+** to attach more documents or a folder.
-- Choose **Sources → Open SQLite file** for a local database. Check the database name and available tables. **Test and connect database** makes the whole file available for queries. If the database component is missing, the app offers to install it first.
-- Choose **Sources → Connect a database** to configure other databases. Use a read-only database account. The app limits the SQL it accepts, and your database controls what it can actually read.
-- Choose **Sources → Server URL** for a remote MCP server. Enter its name and HTTPS address. Choose **Review connection** and confirm that the address belongs to the service you want.
-  - For a public server, select **Test connection**.
-  - For a server that issues bearer tokens, paste your token in **Access token** and select **Test connection**. Leave out the word Bearer.
-  - For a compatible browser login, select **Find browser sign-in**. Check the provider address, enter the public desktop client ID provided by your administrator and choose **Sign in with browser**. Never enter a client secret. Return to the app and review the tools within five minutes.
-  - Choose **Save and connect** only if you recognize the tools. The app stores the token in macOS Keychain or Windows Credential Manager. For expired tokens, choose **Sign in again or replace token**. Linux preview does not support storing tokens. Browser sign-in and Windows credential storage still need installed-app verification.
-- Choose **Local program** to run a trusted MCP program or **Import JSON** to review a single server definition. Leave passwords and tokens out of the form. **Review connection** previews a command. **Test connection** runs it on your computer, which can install software or change files even before you save.
-- Review the available tools. Choose **Save and connect**. Use **Manage tools** to change or disable a connection.
+Choose **Analyze a file** on the start screen, or click **+** beside the message box.
 
-Use **+ → Attach Database** or **+ → Attach Tool** to select a table or tool. Check the tool result before relying on an answer. A remote tool can receive your question and data included in the request.
+![The + menu. 1: files. 2: a whole folder. 3: a table from a database. 4: a tool from a connected service.](images/guide/attach-menu.png)
 
-## 4b. Ask a tool directly
+- You can attach text, Markdown, JSON, PDF and Word (.docx) files, and CSV or Excel spreadsheets. You can also drag a file onto the chat, then choose **Review and attach files**.
+- For questions about an Excel file, attach the file itself. Excel files inside an attached folder are skipped.
+- To use the same files in every chat, add them in **Settings > Files**.
+- The number on the **+** button shows how many items are attached. Click **Clear** to remove them.
+- Then ask your question, for example "Summarize this in five points."
 
-**Not yet tested on an installed release.** Tools that accept one text input appear in **Tools** beside the model selector. A direct message goes to the selected service without local model processing. It can work while your model downloads. Each message is independent.
+![A file attached to a question. 1: one item is attached. 2: remove it.](images/guide/file-attached.png)
 
-To switch back, choose **Use local model** in **Tools**. The app remembers the last destination. If a tool times out, check whether it already performed the action before choosing **Retry**.
+## 5. Try the sample store
 
-## 4c. Return to a conversation
+The app includes a small made-up online store: 400 customers and 5,000 orders. Use it to see how the app answers from data, and to check it gives the right numbers. Nothing extra is downloaded.
 
-**Preview features under test.** Search by title or preview in **Search chats**. In an open chat choose **Archive chat** to hide it from the main list. Open **Archived** and choose **Unarchive chat** to restore it. **Delete** moves a chat to **Trash**. Choose **Undo** or open **Trash** and select **Restore**. Trashed chats remain on this device until you choose **Delete forever** and confirm. Permanent deletion cannot be undone.
+1. On the start screen, click **Try sample data**.
+2. Click **Add sample store**.
 
-**Edit in new chat**, **Regenerate** and **Branch here** prepare a new conversation. Review the draft and destination before pressing Send. The original stays in history. Use the **Original** and **Branch** links to switch conversations. **Export Markdown** saves the visible conversation. For a query result, select a column heading to sort and choose **Export CSV** to save the displayed rows.
+![1: add the sample store.](images/guide/sample-add.png)
 
-**Temporary chat** excludes the conversation from saved chat history and search. It does not erase files, connected services' records, operating system logs or exported copies. Ordinary unsent text and selected file paths are stored locally. Drop a spreadsheet or document on the chat and choose **Review and attach files** to read it. When you reopen a draft, review the paths before attaching them again. **Dismiss** clears the pending selection.
+3. Turn on **Use databases**, then turn on the sample store.
+4. Click **Refresh**. The app reads the list of tables.
 
-**Settings → Advanced** controls the theme and developer mode. Developer mode exposes prompts and reasoning that can contain private information.
+![1: allow databases. 2: turn on the sample store. 3: read its tables.](images/guide/sample-on.png)
 
-## 5. Ask questions about the sample store
+5. Close Settings, click **New Chat** and ask one of these:
 
-**Not yet tested** on a real Windows machine since the sample changed.
-
-Plugable Chat includes a small made-up online store (400 customers, 5,000 orders) so you can see how it answers questions
-from data. Nothing extra is downloaded.
-
-1. Click **Try sample data** in a new chat, then **Add sample store**.
-2. Turn on **Use databases**, and turn the sample store on.
-3. Click **Refresh** so the app learns the tables.
-4. Close Settings, click **New Chat**, and ask:
-
-| Question | The app should answer |
+| Ask | The right answer |
 |---|---|
 | How many orders are in the orders table? | 5,000 |
-| What are the top 3 product categories by units sold, and how many units each? | monitors 8,247; Docking Stations 5,955; Desk lamps 4,140 |
-| How many customers have no email address? | 52 |
 | Which city has the most customers, and how many? | Portland, 122 |
+| How many customers have no email address? | 52 |
+| What are the top 3 product categories by units sold, and how many units each? | Monitors 8,247; docking stations 5,955; desk lamps 4,140 |
 
-Each answer first shows a line such as **1 tool call**. Click it to see the database lookup and its result table, which is
-where the numbers come from.
+![The sample answer, with the table it came from. 1: click this line to see the lookup.](images/guide/sample-answer.png)
 
-To use your own data, open **Settings > Sources** and click **Open SQLite file**. The app reads the file and cannot change it.
+**See where a number came from.** The table the app got back is shown with the answer. Click the small gray line **Used 1 tool** to see the lookup it ran. If the answer and the table disagree, trust the table and ask again.
 
-## 6. If something goes wrong
+Click a column heading to sort the table, **Show chart** to draw it, or **Export CSV** to save it for a spreadsheet.
 
-- **"Requested model ... is not downloaded ... using the normal startup model instead."** The model you asked for is not on your
-  computer yet. The app switched to the one it has. Download the other one in **Settings > Models** if you want it.
-- **The first start seems stuck.** Wait; the first start can take several minutes and shows progress at the bottom of the window.
-- **The answer has a wrong number.** Click **1 tool call** to check the database result, and ask the question again. Small
-  models can misread results.
-- **Answers begin with the model's own reasoning** (for example, "The user asked ...") or end with a long list of follow-up ideas.
-  This is how qwen3.5-4b currently writes; it does not change the numbers.
+![The same result as a table and a chart.](images/guide/chart.png)
 
-## 7. What is not supported or not yet tested
+![The lookup behind the answer.](images/guide/sample-lookup.png)
 
-- Older NVIDIA cards (Tesla T4, RTX 20-series and earlier) are not supported.
-- Linux preview packages and the macOS disk image are built and signed in CI but have not been run on a real machine. Until Apple notarization is set up, macOS asks you to confirm the first open (right-click, *Open*).
-- Consumer RTX cards have not been tested; the checks above ran on an NVIDIA A10G.
+## 6. Use your own database
+
+### A SQLite file on your computer
+
+1. Click **Sources** at the lower left, then **Open SQLite file**.
+2. Choose the file. The app shows its name and tables.
+3. Click **Connect database**.
+
+![1: open a SQLite file. 2: other databases. 3: files used in every chat.](images/guide/sources.png)
+
+![Check the name and the tables before you connect.](images/guide/sqlite-review.png)
+
+The app only reads the file. It cannot change it. If you later move or delete the file, the app tells you it was not found; open it again from its new place.
+
+### BigQuery, PostgreSQL, MySQL or Spanner
+
+Choose **Sources > Connect a database**. These use a Google program, the Database Toolbox. On Windows it is installed with Plugable Chat. On Mac and Linux the app offers to download it. SQLite files do not need it.
+
+Use a database account that can only read. The account decides what the app is able to see.
+
+## 7. Connect a service
+
+Plugable Chat can use tools from services that support MCP, a common way for AI apps to connect to other software. Your administrator or the service's own help page will give you the address.
+
+1. Click **Sources**, then under **Add a connection** choose **Server URL**.
+2. Enter a name and the address, then click **Review connection**.
+3. If the service needs you to sign in, click **Find browser sign-in**, or paste the access token you were given.
+4. Click **Test connection** and look through the tools it lists.
+5. Click **Save and connect** if you recognize them.
+
+![1: a name you will recognize. 2: the address. 3: check it before anything is sent.](images/guide/mcp-add.png)
+
+![Nothing is saved yet. 1: sign in. 2: or paste a token. 3: test it.](images/guide/mcp-review.png)
+
+Choose **Local program** only for software you trust: testing it runs it on your computer.
+
+**The app asks before it uses a tool.** Read which service and tool it names, and what will be sent, before you approve.
+
+![Approving a tool. Check the server and the details first.](images/guide/tool-approval.png)
+
+**To send a message straight to a tool,** choose the tool in the **Tools** list at the top. The AI model is not used, so this works even while it is downloading. Choose **Use local model** to switch back.
+
+![Sending straight to a tool.](images/guide/direct-tool.png)
+
+## 8. Find, tidy and share your chats
+
+Your chats are listed at the left, on this computer only.
+
+![1: search your chats. 2: a chat that is not kept. 3: chats you archived. 4: rename, pin or delete a chat.](images/guide/history.png)
+
+| To | Do this |
+|---|---|
+| Find a chat | Type in **Search chats** |
+| Rename, pin or delete one | Point at it and click **...** |
+| Hide one without deleting it | Open it and click **Archive chat** |
+| Get a deleted chat back | Click **Undo**, or open **Trash** and click **Restore** |
+| Delete one for good | In **Trash**, click **Delete forever**. This cannot be undone |
+| Save or print one | Click **Export Markdown** or **Print** below the chat |
+| Try a question another way | Under a message, click **Edit in new chat**, **Regenerate** or **Branch here**. The original chat is kept |
+| Ask something you do not want kept | Click **Temporary chat** |
+
+A temporary chat stays out of your history and search. A service you use in it can still keep its own record.
+
+## 9. Choose a different model
+
+The app starts with **qwen3.5-4b**, the model we test most. You rarely need another.
+
+**On a Mac** there is one built-in model and nothing to choose, so skip this section.
+
+1. Click **Settings**, then **Models**.
+2. Models under **Verified by Plugable** have been tested by us. The others may be slow, give poor answers, or not load.
+3. Click **Download**, wait for it to finish, then choose the model in the **Model** box at the top.
+
+![1: models we have tested. 2: search the list. 3: repair the AI engine.](images/guide/models.png)
+
+If you pick one we have not tested, a note says so and names the one to use instead.
+
+## 10. If something goes wrong
+
+**Every error has a "Copy details for support" button.** Click it and paste the result into your email to us. It includes the app's version, so we can find the cause sooner.
+
+![An error. 1: try again. 2: copy the details for us.](images/guide/error-card.png)
+
+| What you see | What to do |
+|---|---|
+| The first start seems stuck | Look at the percentage in the top row. If it is moving, wait. If it stops for several minutes, click **Retry** |
+| "Finishing the previous answer first..." | Wait. Your new question runs as soon as the last one stops |
+| "The previous answer has not stopped yet" | Wait a minute and click **Retry**. If it comes back, restart the app |
+| An answer stopped partway | Click **Retry**. Your question is sent again, once |
+| "Could not read this database" | Read the reason under it. If the file moved, open it again in **Sources** |
+| The internet dropped during an answer | Your chat is saved. Reconnect and click **Retry**. If a tool was running, check whether it finished first |
+| Answers are very slow on Windows | Open **Settings > Models**. If it says the graphics card is not in use, click **Retry GPU setup** |
+| The app keeps stopping | Open **Settings > Models** and click **Repair engine**. Your chats and models are kept. It downloads the graphics parts again |
+| Downloads fail at work | Open **Settings > Network** and click **Test connection**. Send your IT team the rows shown in red |
+| The number in an answer looks wrong | Compare it with the table shown under it (section 5) |
+
+![Settings > Network. Each row is an address the app needs, and what for.](images/guide/network.png)
+
+To see which version you have, look at the title bar.
+
+![The version is in the title bar.](images/guide/version.png)
+
+## 11. What we have and have not tested
+
+| | Status |
+|---|---|
+| Windows with an NVIDIA graphics card | An earlier version was tested on a professional card (NVIDIA A10G). Not yet checked with this version. |
+| Windows consumer RTX cards and external graphics boxes | Tried by our testers. Not part of our automatic tests |
+| Windows with no graphics card | Install, start and database reading are tested automatically |
+| Windows with Smart App Control on | Not yet checked with this version. |
+| Mac with Apple Silicon | Not yet checked with this version. |
+| Linux | Preview. Built, but not yet run by us |
+| Older NVIDIA cards (RTX 20-series, Tesla T4 and earlier) | Not supported |

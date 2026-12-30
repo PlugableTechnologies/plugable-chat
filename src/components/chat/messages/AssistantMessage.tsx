@@ -9,7 +9,7 @@ import { RagContextBlock, CodeExecutionBlock } from '../rag';
 import { ToolProcessingBlock, InlineToolCallResult, SqlResultTable } from '../tools';
 import { MarkdownContent } from '../markdown';
 import { StatusRow } from '../StatusRow';
-import { showNoAnswerNote, showOrphanToolCall, toolCallName } from '../utils/assistant-display';
+import { showEndedEarlyNote, showNoAnswerNote, showOrphanToolCall, toolCallName } from '../utils/assistant-display';
 
 export interface AssistantMessageProps {
     message: Message;
@@ -210,6 +210,14 @@ export const AssistantMessage = memo(function AssistantMessage({
         return hasTool && !textHasMeaning;
     }, [toolCallParts, textParts]);
 
+    const finished = {
+        hasThink: parsedParts.some((p) => p.type === 'think'),
+        hasMeaningfulText: hasAnyText,
+        hasToolCallParts: toolCallParts.length > 0,
+        toolRecordCount: toolCalls.length,
+        inProgress: turnInProgress,
+    };
+
     return (
         <>
             {developer && showSystemPromptAccordion && message.systemPromptText && (
@@ -230,14 +238,11 @@ export const AssistantMessage = memo(function AssistantMessage({
             {discrepancy !== undefined && <p role="status" className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
                 The query returned <strong>{discrepancy}</strong>. The answer uses different numbers. Check the result before relying on it.
             </p>}
-            {showNoAnswerNote({
-                hasThink: parsedParts.some((p) => p.type === 'think'),
-                hasMeaningfulText: hasAnyText,
-                hasToolCallParts: toolCallParts.length > 0,
-                toolRecordCount: toolCalls.length,
-                inProgress: turnInProgress,
-            }) && (
+            {showNoAnswerNote(finished) && (
                 <StatusRow label="No answer was produced" details={['ask again to retry']} tone="error" />
+            )}
+            {showEndedEarlyNote(finished) && !message.codeExecutions?.length && (
+                <p role="status" className="text-sm text-gray-600">No answer: this was stopped, or a tool was declined, before one was written.</p>
             )}
             {(pythonOutputToShow || fallbackAnswer) && (
                 <MarkdownContent

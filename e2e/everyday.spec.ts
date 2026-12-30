@@ -189,6 +189,19 @@ test('HISTORY-01 restore from Trash and undo without deleting the original', asy
     expect(await callsTo(page,'delete_chat')).toHaveLength(0);
 });
 
+test('HISTORY-01 Trash and Archived count only chats that still exist', async ({page}) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('chat.trash', JSON.stringify(['gone-1', 'gone-2']));
+        localStorage.setItem('archivedChats', JSON.stringify(['gone-3']));
+    });
+    await openApp(page, {responses:{get_all_chats:[{id:'saved',title:'Juniper',preview:'',pinned:false,score:0}]}});
+    await expect(button(page,'Juniper')).toBeVisible();
+    await expect(button(page,'Archived (0)')).toBeVisible();
+    await expect(page.getByRole('button',{name:/^Trash/})).toHaveCount(0);
+    await button(page,'Archived (0)').click();
+    await expect(page.getByText('No archived chats')).toBeVisible();
+});
+
 test('FILE-02 dropped spreadsheet requires review and a restored draft does not reread it silently', async ({page}) => {
     const path = '/fixtures/quarterly-orders.csv';
     await openApp(page, {responses:{parse_tabular_headers:{

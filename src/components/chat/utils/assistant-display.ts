@@ -30,6 +30,11 @@ export function showNoAnswerNote(f: FinishedTurnFacts): boolean {
     return !f.inProgress && f.hasThink && !f.hasMeaningfulText && !f.hasToolCallParts && f.toolRecordCount === 0;
 }
 
+/** A finished turn with nothing in it: the user pressed Stop, or declined the only tool, before a word was written. */
+export function showEndedEarlyNote(f: FinishedTurnFacts): boolean {
+    return !f.inProgress && !f.hasThink && !f.hasMeaningfulText && !f.hasToolCallParts && f.toolRecordCount === 0;
+}
+
 /** A tool call with no recorded result, in a turn that is over (the app stopped before the result came back). */
 export function showOrphanToolCall(inProgress: boolean, hasRecord: boolean): boolean {
     return !inProgress && !hasRecord;

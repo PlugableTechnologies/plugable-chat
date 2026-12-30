@@ -242,6 +242,10 @@ export function Sidebar({ className = "" }: SidebarProps) {
         .filter(c => !trash.includes(c.id) && archive.includes(c.id) === showArchive &&
             (c.title + ' ' + c.preview).toLowerCase().includes(search.trim().toLowerCase()));
     
+    // The lists can name chats this history no longer has; count only the ones the user can open.
+    const trashed = history.filter(c => trash.includes(c.id));
+    const archivedCount = history.filter(c => archive.includes(c.id) && !trash.includes(c.id)).length;
+
     const pinnedChats = displayChats.filter(c => c.pinned);
     const recentChats = displayChats.filter(c => !c.pinned);
 
@@ -277,13 +281,13 @@ export function Sidebar({ className = "" }: SidebarProps) {
                         useChatStore.setState({ currentChatId: 'temporary-' + crypto.randomUUID(), chatMessages: [], chatInputValue: '' });
                     }}>Temporary chat</button>
                 <input type="search" className="sidebar-search w-full rounded-lg px-3 py-2 mb-2 bg-white" aria-label="Search chats" placeholder="Search chats" value={search} onChange={e => setSearch(e.target.value)} />
-                <button className="sidebar-archive mb-4 text-xs" onClick={() => setShowArchive(!showArchive)}>{showArchive ? 'Back to chats' : 'Archived (' + archive.length + ')'}</button>
+                <button className="sidebar-archive mb-4 text-xs" onClick={() => setShowArchive(!showArchive)}>{showArchive ? 'Back to chats' : 'Archived (' + archivedCount + ')'}</button>
                 {currentChatId && !currentChatId.startsWith("temporary-") && <button className="ml-3 text-xs" onClick={() => toggleArchive(currentChatId)}>{archive.includes(currentChatId) ? 'Unarchive chat' : 'Archive chat'}</button>}
                 {undoId && <div role="status" className="text-xs mb-2">Moved to Trash. <button className="underline" onClick={() => changeTrash(undoId, true)}>Undo</button></div>}
-                {trash.length > 0 && <button className="text-xs block mb-2" aria-expanded={trashOpen} onClick={() => showTrash(!trashOpen)}>Trash ({trash.length})</button>}
-                {trashOpen && trash.length > 0 && <div className="mb-3 text-xs">
+                {trashed.length > 0 && <button className="text-xs block mb-2" aria-expanded={trashOpen} onClick={() => showTrash(!trashOpen)}>Trash ({trashed.length})</button>}
+                {trashOpen && trashed.length > 0 && <div className="mb-3 text-xs">
                     Chats stay on this device until permanently deleted.
-                    {history.filter(c => trash.includes(c.id)).map(c => <div className="my-2" key={c.id}>
+                    {trashed.map(c => <div className="my-2" key={c.id}>
                         <div className="truncate">{c.title}</div>
                         <button className="underline mr-2" onClick={() => changeTrash(c.id, true)}>Restore</button>
                         <button disabled={streamingChatId === c.id} className="underline" onClick={() => handleDelete(c.id)}>Delete forever</button>
@@ -350,7 +354,7 @@ export function Sidebar({ className = "" }: SidebarProps) {
                     <div className="space-y-0.5">
                         {recentChats.length === 0 ? (
                             <div className="px-3 text-sm text-gray-400 italic py-2">
-                                {isShowingRelevance || search.trim() ? "No matching chats" : "No history yet"}
+                                {isShowingRelevance || search.trim() ? "No matching chats" : showArchive ? "No archived chats" : "No history yet"}
                             </div>
                         ) : (
                             recentChats.map((chat) => (

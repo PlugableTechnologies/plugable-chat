@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { showNoAnswerNote, showOrphanToolCall, toolCallName } from './assistant-display.ts';
+import { showEndedEarlyNote, showNoAnswerNote, showOrphanToolCall, toolCallName } from './assistant-display.ts';
 
 test('toolCallName reads the tool out of a call body, even a damaged one', () => {
     assert.equal(toolCallName('{"name":"brix___ask","arguments":{}}'), 'ask');
@@ -25,4 +25,13 @@ test('a tool call without a result is shown only once the turn is over', () => {
     assert.equal(showOrphanToolCall(false, false), true);
     assert.equal(showOrphanToolCall(true, false), false);
     assert.equal(showOrphanToolCall(false, true), false);
+});
+
+test('a turn that ended with nothing at all says so, but never while it runs or beside an answer', () => {
+    const empty = { ...base, hasThink: false };
+    assert.equal(showEndedEarlyNote(empty), true);
+    assert.equal(showEndedEarlyNote({ ...empty, inProgress: true }), false);
+    assert.equal(showEndedEarlyNote({ ...empty, hasMeaningfulText: true }), false);
+    assert.equal(showEndedEarlyNote({ ...empty, toolRecordCount: 1 }), false);
+    assert.equal(showEndedEarlyNote(base), false);
 });

@@ -101,7 +101,7 @@ Expected: your question appears once, not twice.
 Expected: the app stays open, the chat is still there, and the new question is answered.
 [ ] Pass  [ ] Fail
 
-**B6. A tool that does not exist.** Open **Settings > Tools**, click **Add Server**, enter `nonexistent-tool` as the command and turn it on.
+**B6. A tool that does not exist.** Open **Settings > Tools**, click **Add Server**, open the new server's details with the arrow, enter `nonexistent-tool` as the command, save, and turn it on.
 Expected: it turns itself off, and a red line says the program was not found.
 [ ] Pass  [ ] Fail
 
