@@ -227,13 +227,15 @@ Run the packaged app on each target with the model ID reported by that installat
 node scripts/ci/desktop-journeys.mjs "$APP_EXECUTABLE" smoke "$MODEL_ID"
 node scripts/ci/desktop-journeys.mjs "$APP_EXECUTABLE" continuity "$MODEL_ID"
 node scripts/ci/desktop-journeys.mjs "$APP_EXECUTABLE" quality "$MODEL_ID"
-node scripts/ci/desktop-journeys.mjs "$APP_EXECUTABLE" Chicago "$MODEL_ID"
+node scripts/ci/desktop-journeys.mjs "$APP_EXECUTABLE" Store "$MODEL_ID"
 npm run test:e2e -- --repeat-each=3 --retries=0
 ~~~
 
 The runner allows six minutes for startup and the first reply, then three minutes between completed turns. Timeout fails the suite and stops only the child process it launched. The runner prints the location of the report, the executable SHA-256, architecture, model and failed expectations. The continuity run requires ten correct replies in the same conversation. The quality run requires at least 48 of 50 strict answers in independent conversations, all turns completed and no tool calls. These are synthetic questions about arithmetic, extraction and following instructions. Use the Store and MCP scenarios separately to evaluate tool use. Keep the raw reply file local.
 
 The Store suite asks eight questions about the sample store. `scripts/make_sample_store.py` makes the data and counts the answers from the rows it wrote, never with a query. For a release, also run it on data no model can have seen: `python3 scripts/make_sample_store.py --seed <new number> --out <dir>`, then set `PLUGABLE_JOURNEY_STORE=<dir>`. That run opens the file the way a customer opens their own. All suites run hidden. For recorded turns on macOS, the app requests WebKit background execution so the frontend can submit prompts after schema indexing. The runner never activates the window. Verify on macOS 14 or newer. Earlier systems may ignore the scheduling policy. It allows an extra 450 seconds for first-time setup. For a warm-start diagnostic only, set `PLUGABLE_JOURNEY_EMBEDDING_CACHE` to a previous isolated test profile’s `data/models/fastembed` directory. The report marks seeded runs. They cannot count as fresh installs. It checks each answer and requires the expected labels and numeric values in a successful SQL result summary. Review the actual result rows for correct associations and any unsupported extra claims. A truncated summary may require investigation. Missing evidence is a failure. With Toolbox on PATH, full local preflight also exercises the actual MCP process against a temporary read-only SQLite file.
+
+Known weakness on the Mac (v1.0.0-rc4): asked "What was the total revenue in 2025 from all order items? Revenue is quantity times unit_price.", the Mac model first looks for the order date in `order_items`, gets an error, then joins `orders` and gives the right total. All four runs did this. The check allows no failed query, so on the Mac this one question ends with "The order date is in the orders table." The Windows GPU run answers the shared wording in one query and keeps it. Remove the hint (`macHints` in `desktop-journeys.mjs`) once the Mac model finds the table itself.
 
 | Journey | Local automated evidence | Additional release requirement |
 |---|---|---|

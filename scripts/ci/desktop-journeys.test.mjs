@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { journeys, evaluate, drive, launchArgs, containsRequest } from './desktop-journeys.mjs';
 
 test('native log checks reject prompts and structured chat requests without echoing them', () => {
@@ -121,6 +122,20 @@ test('Store requires every answer and supporting values from a successful SQL to
     rows[4].tool_calls[0].result_summary = '1261';
     assert.equal(evaluate('Store',rows).pass,false, 'a longer number is not a match');
     rows[4].tool_calls = [];
+    assert.equal(evaluate('Store',rows).pass,false);
+});
+
+test('the Mac hint is added to one question only, and a failed query still fails the suite', () => {
+    const shared = JSON.parse(readFileSync(new URL('../../infra/aws-gpu/store-questions.json', import.meta.url),'utf8'));
+    const reworded = shared.filter(({question},i) => journeys.Store[i][0] !== question);
+    assert.deepEqual(reworded.map(q => q.name), ['revenue']);
+    assert.equal(journeys.Store[7][0], reworded[0].question + ' The order date is in the orders table.');
+    const rows = fixture('Store');
+    for (const row of rows) {
+        row.reply = row.reply.join(' ');
+        row.tool_calls = [{ tool:'sql_select', is_error:false, result_summary:row.reply }];
+    }
+    rows[7].tool_calls.unshift({ tool:'sql_select', is_error:true, result_summary:'no such column: order_date' });
     assert.equal(evaluate('Store',rows).pass,false);
 });
 
