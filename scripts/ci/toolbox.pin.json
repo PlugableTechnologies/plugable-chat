@@ -1,0 +1,6 @@
+{
+  "_comment": "Google's MCP Database Toolbox (Apache-2.0), carried by the Windows installer and signed with our certificate, because Smart App Control blocks the unsigned original. The hash is repeated in scripts/sign-windows.mjs, which refuses to sign any other file of this name, and in src-tauri/src/toolbox_install.rs; tests fail if they differ.",
+  "version": "0.24.0",
+  "url": "https://storage.googleapis.com/genai-toolbox/v0.24.0/windows/amd64/toolbox.exe",
+  "sha256": "6bcd6c288e44d5710e41623ee98716a27aa759693e00d4b22cf7a6c35e4a76d9"
+}

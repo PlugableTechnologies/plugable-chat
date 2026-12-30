@@ -61,6 +61,9 @@ fn main() {
     // Stage the Microsoft VC++ redistributable that the Windows installer hook runs.
     stage_vcredist(manifest_path, project_root);
 
+    // Stage the database helper that the release signs and the Windows installer carries.
+    stage_toolbox(manifest_path, project_root);
+
     // Windows unit-test programs have no application manifest, so the loader binds them to
     // the old comctl32.dll v5.82. rfd imports TaskDialogIndirect, which only v6 exports, and
     // the program dies at start-up (STATUS_ENTRYPOINT_NOT_FOUND) before running a test.
@@ -586,23 +589,7 @@ fn stage_vcredist(manifest_path: &Path, project_root: &Path) {
         return;
     }
 
-    let script = project_root.join("scripts").join("ci").join("fetch-vcredist.ps1");
-    let mut ok = false;
-    for shell in ["pwsh", "powershell"] {
-        let status = Command::new(shell)
-            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-            .arg(&script)
-            .arg("-OutDir")
-            .arg(&dir)
-            .status();
-        match status {
-            Ok(s) => {
-                ok = s.success();
-                break;
-            }
-            Err(_) => continue, // this shell is not installed; try the next one
-        }
-    }
+    let ok = run_staging_script(project_root, "fetch-vcredist.ps1", &dir);
     if !ok || !staged.exists() {
         let msg = "could not stage vc_redist.x64.exe (see scripts/ci/fetch-vcredist.ps1; \
                    the pin in scripts/ci/vcredist.pin.json may still be a TODO)";
@@ -610,6 +597,44 @@ fn stage_vcredist(manifest_path: &Path, project_root: &Path) {
             panic!("{msg}");
         }
         println!("cargo:warning={msg}; the installer will not carry the VC++ runtime");
+    }
+}
+
+/// Run one of the scripts/ci staging scripts with whichever PowerShell is installed.
+fn run_staging_script(project_root: &Path, name: &str, out_dir: &Path) -> bool {
+    let script = project_root.join("scripts").join("ci").join(name);
+    ["pwsh", "powershell"]
+        .iter()
+        .find_map(|shell| {
+            Command::new(shell)
+                .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+                .arg(&script)
+                .arg("-OutDir")
+                .arg(out_dir)
+                .status()
+                .ok() // this shell is not installed; try the next one
+        })
+        .is_some_and(|s| s.success())
+}
+
+/// Stage Google's database helper (`binaries/toolbox.exe`, 216 MB) for the Windows installer. The
+/// release job signs everything in that folder, and Windows Smart App Control blocks the unsigned
+/// original, so a release without it is a build failure. Like the redistributable, a local build
+/// stages it only when asked (PLUGABLE_STAGE_TOOLBOX=1); the app then offers the download instead.
+fn stage_toolbox(manifest_path: &Path, project_root: &Path) {
+    if !cfg!(windows) {
+        return;
+    }
+    println!("cargo:rerun-if-changed=../scripts/ci/toolbox.pin.json");
+    println!("cargo:rerun-if-changed=../scripts/ci/fetch-toolbox.ps1");
+    println!("cargo:rerun-if-env-changed=PLUGABLE_STAGE_TOOLBOX");
+    let asked = env::var("PLUGABLE_STAGE_TOOLBOX").is_ok_and(|v| v == "1");
+    if env::var_os("CI").is_none() && !asked {
+        return;
+    }
+    let dir = manifest_path.join("binaries");
+    if !run_staging_script(project_root, "fetch-toolbox.ps1", &dir) || !dir.join("toolbox.exe").exists() {
+        panic!("could not stage toolbox.exe (see scripts/ci/fetch-toolbox.ps1)");
     }
 }
 

@@ -24,15 +24,40 @@
  * checked with Get-AuthenticodeSignature (valid, our signer, countersigned timestamp) and the
  * step fails otherwise.
  *
+ * A program written by someone else is signed only when it is listed in THIRD_PARTY with the
+ * SHA-256 of the file we checked. Our signature vouches for it, so any other file of that name
+ * stops the release. The list lives here because this file needs a named reviewer.
+ *
  * This never runs on developer machines: without those variables it refuses,
  * so a local `tauri build` cannot silently produce an unsigned "signed" build.
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const DEFAULT_SUBJECT = 'LEANCODE, INC.';
+
+/** Other publishers' programs we may sign: file name to the SHA-256 of the publisher's original. */
+export const THIRD_PARTY = {
+  // Google's MCP Database Toolbox 0.24.0. Google does not sign it, so Smart App Control blocks it.
+  'toolbox.exe': '6bcd6c288e44d5710e41623ee98716a27aa759693e00d4b22cf7a6c35e4a76d9',
+};
+
+const sha256OfFile = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+
+/**
+ * What to do with a file before signing: 'sign', 'leave' (another publisher's program that already
+ * carries our signature, as when Tauri asks a second time) or 'refuse'.
+ */
+export function thirdPartyDecision(file, { getSignature, hashOf = sha256OfFile, expectedSubject = DEFAULT_SUBJECT }) {
+  const name = file.split(/[\\/]/).pop().toLowerCase();
+  if (!Object.hasOwn(THIRD_PARTY, name)) return 'sign';
+  if (hashOf(file) === THIRD_PARTY[name]) return 'sign';
+  return signatureProblems(getSignature(file), expectedSubject).length === 0 ? 'leave' : 'refuse';
+}
+
 const SMCTL_FAILURE = /(^|\n)\s*(Error\s*:|.*\bFAILED\b|.*exec: ".*": executable file not found)/i;
 
 /** Whether smctl's own output says signing failed (its exit code cannot be trusted). */
@@ -178,6 +203,13 @@ function main() {
 
     if (skipSigned && getSignatureFromWindows(file).status === 'Valid') {
       console.log(`[sign-windows] already validly signed, leaving alone: ${file}`);
+      continue;
+    }
+
+    const decision = thirdPartyDecision(file, { getSignature: getSignatureFromWindows, expectedSubject });
+    if (decision === 'refuse') fail(`${file} is not the checked copy listed in THIRD_PARTY; refusing to sign it`);
+    if (decision === 'leave') {
+      console.log(`[sign-windows] already signed by us, leaving alone: ${file}`);
       continue;
     }
 

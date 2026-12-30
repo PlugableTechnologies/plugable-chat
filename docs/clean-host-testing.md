@@ -244,5 +244,6 @@ signed candidate and only the screen. An unsigned test build is itself blocked.
    the digest of the screenshots as `source_sha256`. In `release-evidence/builds.json` add `windows_signed` (SHA-256 of the installed
    `plugable-chat.exe`) and `release` (the release run number) to that candidate's commit.
 
-BigQuery, PostgreSQL, MySQL and Spanner still use Google's program, so on such a PC they are expected to be blocked. The app
-must say that Windows blocked it, not that the database is broken.
+6. Start the database helper once: run `"C:\Program Files\plugable-chat\toolbox.exe" --version` in a terminal. It must print its
+   version. BigQuery, PostgreSQL, MySQL and Spanner use this Google program, which the installer carries with our signature.
+   If Windows still blocks it, the app must say so, not that the database is broken.

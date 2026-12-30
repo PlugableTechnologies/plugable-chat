@@ -2,7 +2,10 @@
 //   node --test scripts/sign-windows.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
+  THIRD_PARTY,
+  thirdPartyDecision,
   SIGNATURE_SCRIPT,
   signatureEnv,
   encodedSignatureScript,
@@ -107,4 +110,20 @@ test('the PowerShell child does not inherit PSModulePath from a PowerShell 7 par
   assert.equal(env.PSModulePath, undefined);
   assert.equal(env.SIGN_TARGET_FILE, 'a.exe');
   assert.equal(env.PATH, 'x');
+});
+
+test("another publisher's program is signed only when it is the exact file we checked", () => {
+  const pinned = THIRD_PARTY['toolbox.exe'];
+  const decide = (file, hash, sig) => thirdPartyDecision(file, { hashOf: () => hash, getSignature: () => sig });
+  assert.equal(decide('D:\\a\\binaries\\toolbox.exe', pinned, UNSIGNED), 'sign');
+  assert.equal(decide('D:\\a\\binaries\\ToolBox.EXE', 'f'.repeat(64), UNSIGNED), 'refuse');
+  assert.equal(decide('binaries/toolbox.exe', 'f'.repeat(64), { ...GOOD, subject: 'CN=Someone Else' }), 'refuse');
+  assert.equal(decide('binaries/toolbox.exe', 'f'.repeat(64), GOOD), 'leave');
+  assert.equal(decide('target/release/plugable-chat.exe', 'f'.repeat(64), UNSIGNED), 'sign');
+});
+
+test('the build stages the same helper that signing accepts', () => {
+  const pin = JSON.parse(readFileSync(new URL('./ci/toolbox.pin.json', import.meta.url), 'utf8'));
+  assert.equal(pin.sha256, THIRD_PARTY['toolbox.exe']);
+  assert.ok(pin.url.includes(`/v${pin.version}/windows/amd64/toolbox.exe`));
 });

@@ -2,19 +2,20 @@
 //!
 //! BigQuery, PostgreSQL, MySQL and Spanner sources are served by Google's MCP Database Toolbox
 //! (https://github.com/googleapis/genai-toolbox, Apache-2.0). The binary is
-//! 119-232 MB depending on platform, so the installer does not bundle it. Instead the app
-//! downloads one pinned release into the per-user data directory and verifies its SHA-256 before
-//! making it executable. `find_toolbox_binary()` in `settings.rs` looks at `installed_toolbox_path()`
-//! and at the locations returned by `bundled_toolbox_candidate_paths()` (next to the app's
-//! resources), so a future bundled build needs no further code changes.
+//! 119-232 MB depending on platform. The Windows installer carries a copy signed by us
+//! (`scripts/ci/fetch-toolbox.ps1`), because Smart App Control blocks Google's unsigned one. On Mac
+//! and Linux, and in local Windows builds, the app downloads one pinned release into the per-user
+//! data directory and verifies its SHA-256 before making it executable. `find_toolbox_binary()` in
+//! `settings.rs` looks beside the app first (`bundled_toolbox_candidate_paths()`), then at
+//! `installed_toolbox_path()`.
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use tokio::io::AsyncWriteExt;
 
-/// Pinned toolbox release. Bump together with the hashes below and `Install-McpToolbox` in
-/// `scripts/windows-requirements.ps1`.
+/// Pinned toolbox release. Bump together with the hashes below, `scripts/ci/toolbox.pin.json`,
+/// `scripts/sign-windows.mjs` and `Install-McpToolbox` in `scripts/windows-requirements.ps1`.
 pub const TOOLBOX_VERSION: &str = "0.24.0";
 
 /// Shown when a source that needs it is enabled but no toolbox binary can be found.
@@ -764,6 +765,14 @@ mod tests {
         assert!(candidates.contains(&exe_dir.join(name)));
         assert!(candidates.contains(&exe_dir.join("resources").join(name)));
         assert!(candidates.contains(&exe_dir.join("..").join("Resources").join(name)));
+    }
+
+    /// The installer's copy and the app's own download must be the same program.
+    #[test]
+    fn the_installer_carries_the_version_the_app_pins() {
+        let pin: serde_json::Value = serde_json::from_str(include_str!("../../scripts/ci/toolbox.pin.json")).unwrap();
+        assert_eq!(pin["version"], TOOLBOX_VERSION);
+        assert!(include_str!("toolbox_install.rs").contains(pin["sha256"].as_str().unwrap()));
     }
 
     #[test]

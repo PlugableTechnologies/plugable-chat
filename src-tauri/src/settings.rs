@@ -1184,15 +1184,10 @@ pub fn demo_data_problem() -> Option<String> {
 /// Find the MCP Database Toolbox binary by searching PATH and common installation locations.
 /// Returns the path to the toolbox binary if found, None otherwise.
 pub fn find_toolbox_binary() -> Option<String> {
-    // Prefer a toolbox that ships with, or was downloaded by, the app: it is the pinned version.
-    let app_owned_candidates = std::iter::once(crate::toolbox_install::installed_toolbox_path())
-        .chain(crate::toolbox_install::bundled_toolbox_candidate_paths());
-    for candidate in app_owned_candidates {
-        if candidate.is_file() {
-            let path = candidate.canonicalize().unwrap_or(candidate);
-            println!("[Settings] Found app-managed toolbox: {}", path.display());
-            return Some(path.to_string_lossy().to_string());
-        }
+    let bundled = crate::toolbox_install::bundled_toolbox_candidate_paths();
+    if let Some(path) = first_app_owned_toolbox(&bundled, &crate::toolbox_install::installed_toolbox_path()) {
+        println!("[Settings] Found app-managed toolbox: {}", path.display());
+        return Some(path.to_string_lossy().to_string());
     }
 
     // First, try to find it in PATH using which/where
@@ -1265,6 +1260,13 @@ pub fn find_toolbox_binary() -> Option<String> {
     None
 }
 
+/// The app's own toolbox: the installer's copy before one an earlier version downloaded. Both are the
+/// pinned version, but only the installer's is signed, and Smart App Control blocks the other.
+fn first_app_owned_toolbox(bundled: &[std::path::PathBuf], downloaded: &std::path::Path) -> Option<std::path::PathBuf> {
+    let found = bundled.iter().map(|p| p.as_path()).chain([downloaded]).find(|p| p.is_file())?;
+    Some(found.canonicalize().unwrap_or_else(|_| found.to_path_buf()))
+}
+
 /// The program that serves `source`, repairing a path that cannot work here.
 ///
 /// rc3 (Pat): the settings screen saved a Homebrew path for every new source, on Windows too. A
@@ -1276,9 +1278,16 @@ pub fn resolve_toolbox_command(source: &DatabaseSourceConfig) -> Option<String> 
         return command.filter(|c| !is_stale_toolbox_path(c)).map(String::from);
     }
     match command {
-        Some(c) if !is_stale_toolbox_path(c) => Some(c.to_string()),
+        // A source set up before the installer carried the toolbox still names the downloaded copy.
+        Some(c) if !is_stale_toolbox_path(c) && !is_downloaded_toolbox(c) => Some(c.to_string()),
         _ => find_toolbox_binary(),
     }
+}
+
+fn is_downloaded_toolbox(command: &str) -> bool {
+    let downloaded = crate::toolbox_install::installed_toolbox_path();
+    let command = std::path::Path::new(command);
+    command == downloaded || downloaded.canonicalize().is_ok_and(|d| d == command)
 }
 
 /// A full path to a toolbox that is not on this computer. Both separators count, because a settings
@@ -1821,6 +1830,21 @@ mod dev_server_seed_tests {
     }
 
     // rc3 (Pat): settings written on Windows held a Mac path for the toolbox.
+    /// rc3 left an unsigned toolbox in the user's folder; Smart App Control blocks it, so the signed one must win.
+    #[test]
+    fn the_toolbox_from_the_installer_is_used_before_a_downloaded_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let (beside_app, downloaded) = (dir.path().join("app-toolbox"), dir.path().join("old-toolbox"));
+        let bundled = vec![dir.path().join("absent"), beside_app.clone()];
+        assert_eq!(first_app_owned_toolbox(&bundled, &downloaded), None);
+        std::fs::write(&downloaded, "old").unwrap();
+        assert_eq!(first_app_owned_toolbox(&bundled, &downloaded), downloaded.canonicalize().ok());
+        std::fs::write(&beside_app, "signed").unwrap();
+        assert_eq!(first_app_owned_toolbox(&bundled, &downloaded), beside_app.canonicalize().ok());
+        let saved = crate::toolbox_install::installed_toolbox_path();
+        assert!(is_downloaded_toolbox(&saved.to_string_lossy()) && !is_downloaded_toolbox("my-server"));
+    }
+
     #[test]
     fn an_upgrade_repairs_a_toolbox_path_from_another_computer() {
         let stale = "/opt/homebrew/bin/no-such-folder/toolbox";

@@ -43,6 +43,11 @@ if ($Msi) {
     # The AI runtime must ship with the app; without it the app cannot start and users are told to reinstall.
     $msiCore = Get-ChildItem $msiExe.Directory.FullName -Filter "Microsoft.AI.Foundry.Local.Core.dll" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $msiCore) { throw "the MSI install has no Microsoft.AI.Foundry.Local.Core.dll next to plugable-chat.exe" }
+    # Smart App Control blocks the database helper unless we signed it, so its signature is checked too.
+    $msiHelper = Join-Path $msiExe.Directory.FullName "toolbox.exe"
+    if (-not (Test-Path -LiteralPath $msiHelper)) { throw "the MSI install has no toolbox.exe next to plugable-chat.exe" }
+    Copy-Item $msiHelper (Join-Path $Work "from-msi\toolbox.exe") -Force
+    $files += Join-Path $Work "from-msi\toolbox.exe"
     $u = Start-Process msiexec.exe -ArgumentList "/x `"$msiPath`" /qn /norestart" -Wait -PassThru
     Write-Host "MSI uninstall exit code $($u.ExitCode)"
 }
@@ -58,6 +63,9 @@ if (-not (Test-Path $nsisExe)) { throw "the NSIS installer installed no plugable
 $files += $nsisExe
 $nsisCore = Get-ChildItem $nsisDir -Filter "Microsoft.AI.Foundry.Local.Core.dll" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $nsisCore) { throw "the NSIS install has no Microsoft.AI.Foundry.Local.Core.dll in $nsisDir" }
+$nsisHelper = Join-Path $nsisDir "toolbox.exe"
+if (-not (Test-Path -LiteralPath $nsisHelper)) { throw "the NSIS install has no toolbox.exe in $nsisDir" }
+$files += $nsisHelper
 
 # --- the installer hook (src-tauri/windows/hooks.nsh) ran ---------------------------------------
 $regKey = "HKLM:\SOFTWARE\Plugable\plugable-chat\Installer"

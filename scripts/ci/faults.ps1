@@ -365,8 +365,21 @@ $Scenarios = [ordered]@{}
 function Register($name, $issue, $tags, $desc, [scriptblock]$body) { $Scenarios[$name] = @{ Name = $name; Issue = $issue; Tags = $tags; Desc = $desc; Body = $body } }
 
 function Assert-NoToolbox {
-    $found = @(Get-ChildItem $env:LOCALAPPDATA, $env:APPDATA, $InstallDir -Recurse -Filter "toolbox*.exe" -ErrorAction SilentlyContinue)
+    # The copy the installer put beside the app is expected; any other one was fetched.
+    $found = @(Get-ChildItem $env:LOCALAPPDATA, $env:APPDATA, $InstallDir -Recurse -Filter "toolbox*.exe" -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -ne (Join-Path $InstallDir "toolbox.exe") })
     if ($found.Count) { return @("a separate database program was fetched for a SQLite file: $($found[0].FullName)") }
+    return @()
+}
+
+# The helper for BigQuery, PostgreSQL, MySQL and Spanner comes with the installer and starts.
+function Assert-BundledToolbox {
+    $helper = Join-Path $InstallDir "toolbox.exe"
+    if (-not (Test-Path -LiteralPath $helper)) { return @("the installer did not carry toolbox.exe") }
+    if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "toolbox-LICENSE.txt"))) { return @("toolbox.exe came without its licence") }
+    $want = (Get-Content -LiteralPath (Join-Path $PSScriptRoot "toolbox.pin.json") -Raw | ConvertFrom-Json).version
+    $said = "$(& $helper --version 2>&1)"
+    if ($said -notlike "*$want*") { return @("toolbox.exe --version said '$said', expected $want") }
     return @()
 }
 
@@ -668,15 +681,19 @@ Register "upgrade-over-old" "stale files, resources" @("cpu") "install an older 
     $f += Assert-PhaseOk $run.Records "ready"
     $f += Assert-DatabaseRead $run.Records "Sample store" 5 "New sqlite Source"
     $f += Assert-NoToolbox
+    $f += Assert-BundledToolbox
     return @{ Failures = $f }
 }
 
 # rc3 (Bob, Pat): Windows blocked the separate database program, so no SQLite file could be read, the sample included.
-Register "sqlite-without-toolbox" "rc3 Bob, Pat: SQLite blocked by Smart App Control" @("cpu") "fresh install, the sample and a user's own SQLite file (space and # in the name) are both read, and no database program is downloaded or started" {
+Register "sqlite-without-toolbox" "rc3 Bob, Pat: SQLite blocked by Smart App Control" @("cpu") "fresh install, the sample and a user's own SQLite file (space and # in the name) are both read with no database program on the PC; the one in the installer starts" {
     param($ctx)
     $f = @(Start-Fresh $ctx); if ($f.Count) { return @{ Failures = $f } }
     $own = Join-Path $ctx.Dir "My store #1.db"
     Copy-Item (Join-Path $InstallDir "sample-data\sample-store.db") $own
+    $f += Assert-BundledToolbox
+    # Away with it, so a SQLite answer below cannot have come from it.
+    Remove-Item -LiteralPath (Join-Path $InstallDir "toolbox.exe") -Force -ErrorAction SilentlyContinue
     $run = Invoke-Smoke $ctx -EnvVars @{ PLUGABLE_ENABLE_DEMO_DB = "true"; PLUGABLE_SQLITE_FILE = $own }
     $f += Get-RunFailures $run
     $f += Assert-DatabaseRead $run.Records "Sample store" 5
