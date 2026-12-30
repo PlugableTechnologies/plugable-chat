@@ -1,0 +1,27 @@
+{
+  "binary_sha256": "c102a21ee40092fd9aaa81ab1c55f82aa46e2ced4a2a93f5b81b8b4bc1e8ea94",
+  "commit": "ce0f7f260ef9f7e347f957cf285b4b5f832d0350",
+  "environment": {
+    "driver": "596.86",
+    "hardware": "g5.xlarge NVIDIA A10G",
+    "model": "qwen3.5-4b-cuda-gpu:4",
+    "os": "Windows Server 2025",
+    "runtime": "Foundry SDK 1.2.3 Core 1.2.4"
+  },
+  "inputs": {
+    "installer": "381f41507236d632b88198a3671ebfea80f49568737859594d34577c2eaeeb00"
+  },
+  "policy": 3,
+  "report": {
+    "installer": {
+      "checks": 30,
+      "failed": 0,
+      "source_sha256": "c2df17fbe8471bd9bba4f128132f79737f34a95a15472db61faafe98fe31ea79",
+      "status": "passed"
+    }
+  },
+  "report_sha256": "a01b59d5a6eb41c5f15cd465dae500a63dcef8463d8a6c582a1a187a89bbe8b8",
+  "run_at": "2026-12-30T09:49:30Z",
+  "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/52717251079",
+  "suite": "windows"
+}

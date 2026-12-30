@@ -1,0 +1,76 @@
+{
+  "binary_sha256": "c102a21ee40092fd9aaa81ab1c55f82aa46e2ced4a2a93f5b81b8b4bc1e8ea94",
+  "commit": "ce0f7f260ef9f7e347f957cf285b4b5f832d0350",
+  "environment": {
+    "driver": "596.86",
+    "hardware": "g5.xlarge NVIDIA A10G",
+    "model": "qwen3.5-4b-cuda-gpu:4",
+    "os": "Windows Server 2025",
+    "runtime": "Foundry SDK 1.2.3 Core 1.2.4"
+  },
+  "inputs": {
+    "store-blank": "22157fb31e355bcaca939055d5549a42df5b3a25805ffb96f76f4214d96eec08",
+    "store-capitals": "22157fb31e355bcaca939055d5549a42df5b3a25805ffb96f76f4214d96eec08",
+    "store-categories": "22157fb31e355bcaca939055d5549a42df5b3a25805ffb96f76f4214d96eec08",
+    "store-city": "22157fb31e355bcaca939055d5549a42df5b3a25805ffb96f76f4214d96eec08",
+    "store-month": "22157fb31e355bcaca939055d5549a42df5b3a25805ffb96f76f4214d96eec08",
+    "store-returns": "22157fb31e355bcaca939055d5549a42df5b3a25805ffb96f76f4214d96eec08",
+    "store-revenue": "22157fb31e355bcaca939055d5549a42df5b3a25805ffb96f76f4214d96eec08",
+    "store-total": "22157fb31e355bcaca939055d5549a42df5b3a25805ffb96f76f4214d96eec08"
+  },
+  "policy": 3,
+  "report": {
+    "store-blank": {
+      "source_sha256": "4b09c873db72e27ea7a1b56993a75def040cb6c24e1d41d46da944085ca647f2",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 448
+    },
+    "store-capitals": {
+      "source_sha256": "11628bf4ec4078e31d9eb22b474490d5ad7afc13ee19f4bf6c4efbc66fae80e0",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 451
+    },
+    "store-categories": {
+      "source_sha256": "45fa6a1052e5b1ea1e115422881e3a6dace42647691f6aa31f1ad5c9b3497526",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 469
+    },
+    "store-city": {
+      "source_sha256": "e42aef761a91566d62ae7b5b1b8f17ac9ebe703295dd954ee7ac94b28c3a4e2d",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 451
+    },
+    "store-month": {
+      "source_sha256": "69e8cd31aa8452f1b67aa40b41a08c63b902be82b31695dc208d0b005ca7a27b",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 472
+    },
+    "store-returns": {
+      "source_sha256": "44770f09cc4accef96548e930108ab50df797670ce070d1d627372c981a0cb28",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 457
+    },
+    "store-revenue": {
+      "source_sha256": "9b46e727afbb68282e59c5d003b21913871d6ac5f0dc3fdc389faeda2dc0290b",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 487
+    },
+    "store-total": {
+      "source_sha256": "11ca8a0564d18e84fa0e883d0534d043d3e66677d20c8eecdf01505a6f1c459c",
+      "status": "passed",
+      "visual_check": "matched reference",
+      "waited_seconds": 454
+    }
+  },
+  "report_sha256": "3c09982366d790511f181fbe923e06174c01dfe5ffe83fd9f76ebeeaf742ac14",
+  "run_at": "2026-12-30T11:53:51Z",
+  "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/52717251079",
+  "suite": "windows"
+}

@@ -1,0 +1,27 @@
+{
+  "binary_sha256": "05c1857f1b446b67ee57dad30629ff2371144e7526ff6c2c5c661efd1a619952",
+  "commit": "ce0f7f260ef9f7e347f957cf285b4b5f832d0350",
+  "environment": {
+    "model": "mlx-qwen3.5-4b",
+    "os": "Darwin 27.4.0 arm64",
+    "runtime": "Swift MLX pinned Package.resolved"
+  },
+  "inputs": {
+    "Store": "f15f5c41b709070aa3583c16acb1baeaed6103f27d6946b467280ed49163727e"
+  },
+  "policy": 3,
+  "report": {
+    "Store": {
+      "correct": 7,
+      "note": "Answered correctly. One query named order_date in the wrong table and was corrected; the check allows no failed query.",
+      "replies_sha256": "3026fe7658657f925f3d73680e55d86d39e7aa644e94d6ba791f2943925a33cf",
+      "source_sha256": "984e4b52c8f84fa63898334d39d0cda814150c48bec413b51fa9cef48544f61c",
+      "status": "failed",
+      "total": 8
+    }
+  },
+  "report_sha256": "59a3ece9033c9b7e453e54a31496c83166767457b6509430571a6c1c51a9dfd5",
+  "run_at": "2026-12-30T09:49:30.094933+00:00",
+  "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/52717251079",
+  "suite": "mac"
+}

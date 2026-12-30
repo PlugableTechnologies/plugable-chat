@@ -1,0 +1,30 @@
+{
+  "binary_sha256": "ee061f0918eff8cf505228f9841e6360cca1a361860fe877db0ec1063f7fb67f",
+  "commit": "c2fd322b3b271f3096cbbe32295870ab5954dd80",
+  "environment": {
+    "model": "mlx-qwen3.5-4b",
+    "os": "Darwin 27.4.0 arm64",
+    "runtime": "Swift MLX pinned Package.resolved"
+  },
+  "inputs": {
+    "endurance": "6d04ae4edec3e7b12c1e6cb8a730c66c40987c650facaf35caa7758362793515"
+  },
+  "policy": 3,
+  "report": {
+    "endurance": {
+      "batches": 29,
+      "correct": 581,
+      "crashes": 0,
+      "retries": 0,
+      "seconds": 1833,
+      "source_sha256": "e18db9761b53649364562c00ced34e84b056c430024f16a2d1e548660832b728",
+      "stalls": 0,
+      "status": "passed",
+      "turns": 581
+    }
+  },
+  "report_sha256": "a13826575185405cfabec4910cda5ddcff0e1ad58b10a536c72b0d6230d72c7d",
+  "run_at": "2026-12-30T13:06:14.158778+00:00",
+  "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/52745970126",
+  "suite": "mac"
+}

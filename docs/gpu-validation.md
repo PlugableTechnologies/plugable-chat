@@ -20,6 +20,19 @@ If the log repeats `CUDAExecutionProvider 0%` for minutes with the provider file
 
 The ffmpeg link in `bootstrap-box.ps1` returned 404 on December 24, 2026. The script skips that step when `C:\gpu\ffmpeg.exe` exists. Place a hash-verified copy there first. Repair the link after RC3.
 
+## v1.0.0-rc4 candidate on an A10G (2026-12-30)
+
+Commit `ce0f7f2`, CI's unsigned installer, g5.xlarge (A10G, driver 596.86, Windows Server 2025), before the tag. Torn down afterwards.
+
+| Check | Result |
+|---|---|
+| Installer lifecycle | 30 checks, 0 failed |
+| Six GPU matrix scenarios | All pass |
+| Eight sample store questions, screenshots read | All match the reference |
+| Guide pictures | 5 of 8 sessions on the first try; `chat`, `store` and `file` on a second try |
+
+Each launch spent 7 to 8 minutes before its answer, nearly all of it at `CUDAExecutionProvider 0%`: the slow disk read above, still not fixed in the main app. The first picture run gave up after 4 minutes. The second read the large DLL files into memory first and allowed 15 minutes, and all three sessions then finished within 8 minutes. That change was made on the box only. Before the next release, raise the timeouts in `scripts/guide/pictures.json`; it is a tracked input, so changing it now would void this evidence. Answers about data still often begin with the model's own notes ("The user asked ...").
+
 ## The pieces
 
 | Piece | What it does | Cost |

@@ -1,0 +1,25 @@
+{
+  "binary_sha256": "c102a21ee40092fd9aaa81ab1c55f82aa46e2ced4a2a93f5b81b8b4bc1e8ea94",
+  "commit": "ce0f7f260ef9f7e347f957cf285b4b5f832d0350",
+  "environment": {
+    "driver": "596.86",
+    "hardware": "g5.xlarge NVIDIA A10G",
+    "model": "qwen3.5-4b-cuda-gpu:4",
+    "os": "Windows Server 2025",
+    "runtime": "Foundry SDK 1.2.3 Core 1.2.4"
+  },
+  "inputs": {
+    "crash-capture": "629ac0a82da6e6056cc5370f569e8d25ea94566457146847ac2dc5cab113a311",
+    "foundry-download-resume": "629ac0a82da6e6056cc5370f569e8d25ea94566457146847ac2dc5cab113a311",
+    "gpu-baseline": "629ac0a82da6e6056cc5370f569e8d25ea94566457146847ac2dc5cab113a311",
+    "network-drop-mid-tool-call": "629ac0a82da6e6056cc5370f569e8d25ea94566457146847ac2dc5cab113a311",
+    "network-drop-mid-turn": "32234ab9b3e31d305c9da72796b8d7cec698c9af478a354b7bce307b48f21c59",
+    "network-recovery-history": "9e129ead3c7d0b7aa1a6fe01a31fc8e6e5046a8f288e172304ebfe08d7826f9a"
+  },
+  "policy": 3,
+  "report": "\ufeff<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<testsuites><testsuite name=\"clean-host\" tests=\"6\" failures=\"0\" skipped=\"0\" time=\"2486.1\">\r\n  <testcase classname=\"clean-host\" name=\"gpu-baseline\" time=\"386.8\">\r\n  </testcase>\r\n  <testcase classname=\"clean-host\" name=\"crash-capture\" time=\"45.1\">\r\n  </testcase>\r\n  <testcase classname=\"clean-host\" name=\"foundry-download-resume\" time=\"187.2\">\r\n  </testcase>\r\n  <testcase classname=\"clean-host\" name=\"network-drop-mid-tool-call\" time=\"539.9\">\r\n  </testcase>\r\n  <testcase classname=\"clean-host\" name=\"network-drop-mid-turn\" time=\"782.8\">\r\n  </testcase>\r\n  <testcase classname=\"clean-host\" name=\"network-recovery-history\" time=\"544.3\">\r\n  </testcase>\r\n</testsuite></testsuites>\r\n\r\n",
+  "report_sha256": "6b531e1f38f2e3ee0c302eac4eb6c9416c37f2f0e1e1cab75162d2b75641c100",
+  "run_at": "2026-12-30T10:39:06Z",
+  "run_url": "https://github.com/PlugableTechnologies/plugable-chat/actions/runs/52717251079",
+  "suite": "gpu_matrix"
+}

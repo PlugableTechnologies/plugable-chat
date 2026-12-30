@@ -205,6 +205,7 @@ If you pick one we have not tested, a note says so and names the one to use inst
 | Answers are very slow on Windows | Open **Settings > Models**. If it says the graphics card is not in use, click **Retry GPU setup** |
 | The app keeps stopping | Open **Settings > Models** and click **Repair engine**. Your chats and models are kept. It downloads the graphics parts again |
 | Downloads fail at work | Open **Settings > Network** and click **Test connection**. Send your IT team the rows shown in red |
+| An answer on Windows starts with notes such as "The user asked..." | The model is showing its working. The answer is at the end, and the table above it shows where it came from |
 | The number in an answer looks wrong | Compare it with the table shown under it (section 5) |
 
 ![Settings > Network. Each row is an address the app needs, and what for.](images/guide/network.png)
@@ -217,10 +218,10 @@ To see which version you have, look at the title bar.
 
 | | Status |
 |---|---|
-| Windows with an NVIDIA graphics card | An earlier version was tested on a professional card (NVIDIA A10G). Not yet checked with this version. |
+| Windows with an NVIDIA graphics card | Tested with this version on a professional card (NVIDIA A10G), before signing: install and uninstall, eight questions about the sample store, a crash, an interrupted download and a lost network connection all passed |
 | Windows consumer RTX cards and external graphics boxes | Tried by our testers. Not part of our automatic tests |
 | Windows with no graphics card | Install, start and database reading are tested automatically |
 | Windows with Smart App Control on | Not yet checked with this version. |
-| Mac with Apple Silicon | Not yet checked with this version. |
+| Mac with Apple Silicon | Tested with this version on one Mac, before signing: chat, the sample store, a connected tool server and a 30-minute run of 581 questions all passed |
 | Linux | Preview. Built, but not yet run by us |
 | Older NVIDIA cards (RTX 20-series, Tesla T4 and earlier) | Not supported |
