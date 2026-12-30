@@ -46,7 +46,7 @@ To remove the app on Windows, open **Settings > Apps > Installed apps**, find **
 
 The first time it opens, the app downloads an AI model, and on Windows the parts that let the model use your graphics card. **Leave the app open.** A row at the top shows what is downloading and how far it has got.
 
-![First start. 1: what is downloading. 2: the model being prepared. You can already type a question or connect data.](images/guide/first-start.png)
+![First start. 1: what is downloading. You can already type a question or connect data.](images/guide/first-start.png)
 
 You are ready when the **Model** box shows a model name with a check mark and the message box says **Ask anything**.
 
@@ -168,7 +168,7 @@ Your chats are listed at the left, on this computer only.
 | Hide one without deleting it | Open it and click **Archive chat** |
 | Get a deleted chat back | Click **Undo**, or open **Trash** and click **Restore** |
 | Delete one for good | In **Trash**, click **Delete forever**. This cannot be undone |
-| Save or print one | Click **Export Markdown** or **Print** below the chat |
+| Save or print one | Click **Export Markdown** or **Print** below the chat. On a Mac, **Print** does nothing in this version: export the chat and print that file |
 | Try a question another way | Under a message, click **Edit in new chat**, **Regenerate** or **Branch here**. The original chat is kept |
 | Ask something you do not want kept | Click **Temporary chat** |
 

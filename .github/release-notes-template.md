@@ -29,13 +29,19 @@ Windows may omit the release candidate suffix in Installed apps. Check the title
 
 - **Windows can take several minutes to start.** At each launch the AI engine re-checks about 2.4 GB of graphics files. On our test machine's slow disk this took up to 8 minutes. We have not measured it on consumer PCs.
 - **Very long answers may stop early.** If that happens, ask for a shorter section.
+- **Some answers on Windows start with the model's own notes**, such as "The user asked...". The answer is at the end.
+- **On a Mac, Print does nothing.** Use **Export Markdown** and print that file.
 - **Linux is a preview** and has not been run-tested.
 
 ## What changed
 
-- **Windows: replies during a network drop.** Fixed ordinary answers being cancelled after about five minutes. In our test, a reply finished through a 30-second disconnect and the chat was still there after a restart.
-- **Windows: long writing on slow disks.** The writing step now loads its graphics files faster, to avoid running out of setup time.
-- **Mac:** lower peak GPU memory use on Apple Silicon.
-- **Security:** updated the Markdown parser to address [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84).
+- **Databases:** SQLite files now open inside the app, with no separate program. One database that cannot start no longer stops the others, and a database you turn on in Settings is used in your chats. On Windows, the helper for BigQuery, PostgreSQL, MySQL and Spanner now comes with the installer. We have not yet tested this release on a PC with Smart App Control turned on.
+- **Sample data:** a small made-up store replaces the Chicago crimes sample.
+- **Files:** **Settings > Files** now works. A question reads only the documents attached now. Several CSV and Excel questions that ended in an error now work.
+- **Chats:** **Stop** now stops the answer. After a stop, the app still remembers your question. A follow-up question no longer renames the chat, and an empty answer says why it is empty.
+- **Mac:** fixed "The model engine reported an error" on many ordinary questions, and an error with some connected tools.
+- **Connected tools:** **Attach Tool** lists a connected server's tools after a restart, and you can test a server with a web address from its card.
+- **Problems:** error messages now offer **Copy details for support**.
+- **Guides:** a new [user guide](https://github.com/PlugableTechnologies/plugable-chat/blob/main/docs/user-guide.md) with pictures, and a [testing guide](https://github.com/PlugableTechnologies/plugable-chat/blob/main/docs/testing-guide.md).
 
 Local answers can still take several minutes on Windows.

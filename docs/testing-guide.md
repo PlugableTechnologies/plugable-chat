@@ -175,8 +175,8 @@ Expected: each one makes a new chat and the original is unchanged. The **Origina
 Expected: it answers, and the search finds nothing.
 [ ] Pass  [ ] Fail
 
-**D4. Save a chat.** Open the Juniper chat. Click **Copy as Markdown** and paste it somewhere, then **Export Markdown**, then **Print** (you can cancel the print window).
-Expected: both copies hold the whole conversation, and the print preview is readable.
+**D4. Save a chat.** Open the Juniper chat. Click **Copy as Markdown** and paste it somewhere, then **Export Markdown**, then on Windows **Print** (you can cancel the print window).
+Expected: both copies hold the whole conversation, and the print preview is readable. On a Mac, **Print** does nothing in this version; we know about it.
 [ ] Pass  [ ] Fail
 
 **D5. Tidy up.** Pin one chat and archive another, then find and unarchive it. Delete a third, open **Trash** and click **Restore**. Delete it again and click **Delete forever**.
